@@ -507,8 +507,8 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
             <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <span className="font-bold text-slate-400 uppercase text-[10px] block">Project Code</span>
-                  <span className="font-mono text-sm font-bold text-slate-900">{project.project_code}</span>
+                  <span className="font-bold text-slate-400 uppercase text-[10px] block">Project Title</span>
+                  <span className="font-bold text-slate-900 text-sm">{project.title}</span>
                 </div>
                 <div>
                   <span className="font-bold text-slate-400 uppercase text-[10px] block">Category</span>

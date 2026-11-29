@@ -1301,7 +1301,7 @@ export function generateAutomatedGroupReportPdf(data: {
   // KPI Summary Grid
   const kpiData = [
     ['Project Velocity', `${data.progressPercentage}% (${data.status.toUpperCase()})`, 'Attendance Rate', `${data.attendanceRate}%`],
-    ['Project Code', data.projectCode || '-', 'Presentations', `${data.presentationsCount} Round(s)`],
+    ['Project Title', data.projectTitle || 'Capstone Project', 'Presentations', `${data.presentationsCount} Round(s)`],
     ['Tasks Completed', `${data.completedTasks} of ${data.totalTasks}`, 'Milestones Done', `${data.completedMilestones} of ${data.totalMilestones}`],
     ['Fee Clearance', `Paid: ${formatCurrencyPdf(data.feePaid)} / Due: ${formatCurrencyPdf(data.feeBalance)}`, 'Mentor', data.mentorName || 'Assigned Mentor']
   ];

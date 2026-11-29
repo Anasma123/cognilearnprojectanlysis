@@ -121,7 +121,7 @@ export function MilestoneModal({ isOpen, onClose, milestoneToEdit }: MilestoneMo
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
             >
               {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.project_code} - {p.title}</option>
+                <option key={p.id} value={p.id}>{p.title}</option>
               ))}
             </select>
           </div>

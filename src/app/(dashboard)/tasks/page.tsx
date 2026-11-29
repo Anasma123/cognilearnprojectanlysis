@@ -179,7 +179,7 @@ export default function TasksPage() {
             >
               <option value="ALL">All Projects</option>
               {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.project_code} - {p.title}</option>
+                <option key={p.id} value={p.id}>{p.title}</option>
               ))}
             </select>
           </div>
@@ -356,7 +356,7 @@ export default function TasksPage() {
                       <td className="py-3 px-4 font-medium text-slate-700">
                         <div>
                           <span className="font-bold text-slate-900 block">{task.group?.name || 'Group'}</span>
-                          <span className="text-[11px] text-slate-400 font-mono block">{task.project?.project_code || 'Project'}</span>
+                          <span className="text-[11px] text-slate-500 block truncate max-w-[160px]">{task.project?.title || 'Project'}</span>
                         </div>
                       </td>
                       <td className="py-3 px-4">

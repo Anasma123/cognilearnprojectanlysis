@@ -1011,7 +1011,6 @@ export default function ReportsPage() {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase font-bold text-[10px]">
-                  <th className="py-3 px-4">Code</th>
                   <th className="py-3 px-4">Project Title</th>
                   <th className="py-3 px-4">Category & Stack</th>
                   <th className="py-3 px-4">Lifecycle Phases</th>
@@ -1023,7 +1022,7 @@ export default function ReportsPage() {
               <tbody className="divide-y divide-slate-100">
                 {filteredProjects.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       No project portfolios match your search criteria.
                     </td>
                   </tr>
@@ -1036,9 +1035,6 @@ export default function ReportsPage() {
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-blue-700">
-                          {p.project_code}
-                        </td>
                         <td className="py-3 px-4 max-w-[220px]">
                           <div className="font-bold text-slate-900 truncate">{p.title}</div>
                           <div className="text-[10px] text-slate-400">Cohort: {grp?.name || 'Group'}</div>
