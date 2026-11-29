@@ -111,7 +111,7 @@ export default function MentorFeedbackPage() {
           className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none"
         >
           {groups.map((g) => (
-            <option key={g.id} value={g.id}>{g.name} ({g.group_code})</option>
+            <option key={g.id} value={g.id}>{g.name}</option>
           ))}
         </select>
       </div>
@@ -125,8 +125,8 @@ export default function MentorFeedbackPage() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
-              <span className="text-xs font-bold font-mono text-blue-700 uppercase">
-                {activeGroup.group_code}
+              <span className="text-xs font-bold text-blue-700 uppercase">
+                {activeGroup.name}
               </span>
               <h2 className="text-lg font-bold text-slate-900 mt-0.5">{activeProject.title}</h2>
               <p className="text-xs text-slate-500 mt-1">

@@ -302,7 +302,7 @@ export function generateComprehensiveGroupDossierPdf(data: ComprehensiveGroupDos
   addCognilearnHeader(
     doc,
     `COHORT AUDIT DOSSIER: ${group.name.toUpperCase()}`,
-    `Group Code: ${group.group_code} | College: ${collegeName}`
+    `College: ${collegeName}`
   );
 
   // 1. Executive Cohort & Project Summary Table
@@ -325,7 +325,7 @@ export function generateComprehensiveGroupDossierPdf(data: ComprehensiveGroupDos
     : '0/4 Verified (In Planning)';
 
   const infoRows = [
-    ['Group Code', group.group_code, 'Cohort Status', statusStr],
+    ['Cohort Group', group.name, 'Cohort Status', statusStr],
     ['Project Title', project?.title || group.project_title || 'Dissertation Project', 'Overall Progress', progressStr],
     ['Staff In-Charge', staffName, 'Student Leader', leaderName],
     ['Start Date', formatDateIndian(group.start_date), 'Target Completion', formatDateIndian(group.expected_completion_date)],
@@ -600,7 +600,7 @@ export function generateComprehensiveGroupDossierPdf(data: ComprehensiveGroupDos
   doc.text('Project Verification & Assessment Cell', 135, sigY + 9);
 
   addReportFooter(doc);
-  doc.save(`Comprehensive_Dossier_${group.group_code}_${group.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
+  doc.save(`Comprehensive_Dossier_${group.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
 }
 
 export function generateGroupSummaryPdf(
@@ -1156,7 +1156,6 @@ export function generateCollegeReportPdf({
     const proj = projects.find(p => p && p.group_id === g.id) || g.project;
     return [
       idx + 1,
-      g.group_code,
       g.name,
       proj?.title || g.project_title || 'Dissertation in Progress',
       g.leader?.full_name || 'Assigned Member',
@@ -1168,8 +1167,8 @@ export function generateCollegeReportPdf({
 
   autoTable(doc, {
     startY: currentY + 3,
-    head: [['#', 'Code', 'Group Name', 'Project Title', 'Leader', 'Mentor', 'Progress', 'Status']],
-    body: groupRows.length > 0 ? groupRows : [['-', '-', 'No project groups registered under this college', '-', '-', '-', '-', '-']],
+    head: [['#', 'Group Name', 'Project Title', 'Leader', 'Mentor', 'Progress', 'Status']],
+    body: groupRows.length > 0 ? groupRows : [['-', 'No project groups registered under this college', '-', '-', '-', '-', '-']],
     theme: 'striped',
     headStyles: { fillColor: ACCENT_COLOR, textColor: 255 },
     styles: { fontSize: 7.5, cellPadding: 2.5 },
@@ -1197,7 +1196,7 @@ export function generateCollegeReportPdf({
       s.student_reg_no,
       s.full_name,
       s.course?.name || s.department || 'N/A',
-      grp?.group_code || 'Unassigned',
+      grp?.name || 'Unassigned',
       s.assigned_role || 'Member',
       `INR ${paidAmt.toLocaleString('en-IN')}`,
       dueAmt === 0 ? 'PAID' : `INR ${dueAmt.toLocaleString('en-IN')}`,
@@ -1281,7 +1280,7 @@ export function generateAutomatedGroupReportPdf(data: {
   const doc = new jsPDF();
   addCognilearnHeader(
     doc,
-    `GROUP PROGRESS AUDIT: ${data.groupCode}`,
+    `GROUP PROGRESS AUDIT: ${data.groupName}`,
     `Scope: ${data.timeframe} | Group: ${data.groupName} | System-Generated Audit`
   );
 
@@ -1387,7 +1386,7 @@ export function generateAutomatedGroupReportPdf(data: {
   doc.text('Cognilearn Academic Cell', 135, sigY + 4);
 
   addReportFooter(doc);
-  doc.save(`Group_${data.groupCode}_${data.timeframe.replace(/\s+/g, '_')}_Audit.pdf`);
+  doc.save(`Group_${data.groupName.replace(/\s+/g, '_')}_${data.timeframe.replace(/\s+/g, '_')}_Audit.pdf`);
 }
 
 /**
@@ -1436,7 +1435,7 @@ export function generateAutomatedStudentReportPdf(data: {
   // Student Profile KPI Grid
   const kpiData = [
     ['Full Name', data.studentName, 'Register No', data.regNo],
-    ['Group Assigned', `${data.groupName} (${data.groupCode})`, 'Assigned Role', data.role || 'Member'],
+    ['Group Assigned', data.groupName || 'Unassigned', 'Assigned Role', data.role || 'Member'],
     ['Department', data.department || '-', 'Attendance', `${data.attendanceRate}% (${data.attendedSessions}/${data.totalSessions} sessions)`],
     ['Tasks Throughput', `${data.completedTasks} of ${data.totalTasks} Done`, 'Fee Standing', `${data.paymentStatus.toUpperCase()} (Bal: ${formatCurrencyPdf(data.feeBalance)})`]
   ];
@@ -1521,7 +1520,6 @@ export function generateFilteredGroupsPdf(
 
     return [
       idx + 1,
-      g.group_code,
       g.name,
       prj?.title || g.project_title || 'N/A',
       g.leader?.full_name || 'Assigned Lead',
@@ -1533,8 +1531,8 @@ export function generateFilteredGroupsPdf(
 
   autoTable(doc, {
     startY: 48,
-    head: [['#', 'Code', 'Group Name', 'Project Title', 'Leader', 'Mentor', 'Phases', 'Velocity']],
-    body: rows.length > 0 ? rows : [['-', '-', 'No groups found matching filter', '-', '-', '-', '-', '-']],
+    head: [['#', 'Group Name', 'Project Title', 'Leader', 'Mentor', 'Phases', 'Velocity']],
+    body: rows.length > 0 ? rows : [['-', 'No groups found matching filter', '-', '-', '-', '-', '-']],
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
     styles: { fontSize: 7.5, cellPadding: 2.2 }
@@ -1572,7 +1570,7 @@ export function generateFilteredStudentsPdf(
       s.student_reg_no,
       s.full_name,
       s.course?.name || s.department || 'B.Tech',
-      s.group?.group_code || 'Unassigned',
+      s.group?.name || 'Unassigned',
       s.assigned_role || 'Member',
       `${att.percentage}% (${att.present}/${att.total})`,
       feeStatus

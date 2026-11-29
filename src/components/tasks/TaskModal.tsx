@@ -242,7 +242,7 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
                 ) : (
                   groups.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} {g.group_code ? `(${g.group_code})` : ''}
+                      {g.name}
                     </option>
                   ))
                 )}

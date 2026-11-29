@@ -511,7 +511,7 @@ export default function ReportsPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Instant search by name, student reg no, group code, project title, or tech stack..."
+              placeholder="Instant search by name, student reg no, group name, project title, or tech stack..."
               className="w-full pl-9 pr-4 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
             />
           </div>
@@ -758,7 +758,6 @@ export default function ReportsPage() {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase font-bold text-[10px]">
-                  <th className="py-3 px-4">Group Code</th>
                   <th className="py-3 px-4">Group Name</th>
                   <th className="py-3 px-4">Project Title</th>
                   <th className="py-3 px-4">Leader / Mentor</th>
@@ -770,7 +769,7 @@ export default function ReportsPage() {
               <tbody className="divide-y divide-slate-100">
                 {filteredGroups.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       No cohort groups match your active filters.
                     </td>
                   </tr>
@@ -782,9 +781,6 @@ export default function ReportsPage() {
 
                     return (
                       <tr key={g.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-blue-700">
-                          {g.group_code}
-                        </td>
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">{g.name}</div>
                           <div className="text-[10px] text-slate-400">{g.members?.length || 0} Members</div>
@@ -1350,7 +1346,7 @@ export default function ReportsPage() {
                           {stu?.full_name || 'Student'}
                         </td>
                         <td className="py-3 px-4 font-bold text-blue-700">
-                          {grp?.group_code || '-'}
+                          {grp?.name || '-'}
                         </td>
                         <td className="py-3 px-4 text-slate-600">
                           {a.session_type === 'daily' ? 'Daily Lab' : 'Project Review'}
@@ -1446,7 +1442,6 @@ export default function ReportsPage() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-                        <th className="py-2.5 px-3">Code</th>
                         <th className="py-2.5 px-3">Group Name</th>
                         <th className="py-2.5 px-3">Project Title</th>
                         <th className="py-2.5 px-3">Leader</th>
@@ -1457,7 +1452,7 @@ export default function ReportsPage() {
                     <tbody className="divide-y divide-slate-100">
                       {collegeGroups.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                          <td colSpan={5} className="py-8 text-center text-slate-400">
                             No project groups formed under this college yet.
                           </td>
                         </tr>
@@ -1466,7 +1461,6 @@ export default function ReportsPage() {
                           const proj = collegeProjects.find(p => p.group_id === g.id) || g.project;
                           return (
                             <tr key={g.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 px-3 font-mono font-bold text-blue-700">{g.group_code}</td>
                               <td className="py-2.5 px-3 font-semibold text-slate-900">{g.name}</td>
                               <td className="py-2.5 px-3 text-slate-700 max-w-[200px] truncate">
                                 {proj?.title || g.project_title || 'N/A'}
@@ -1518,7 +1512,7 @@ export default function ReportsPage() {
                               <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{s.student_reg_no}</td>
                               <td className="py-2.5 px-3 font-semibold text-slate-900">{s.full_name}</td>
                               <td className="py-2.5 px-3 text-slate-600">{s.course?.name || s.department || 'N/A'}</td>
-                              <td className="py-2.5 px-3 font-bold text-blue-700">{grp?.group_code || 'Unassigned'}</td>
+                              <td className="py-2.5 px-3 font-bold text-blue-700">{grp?.name || 'Unassigned'}</td>
                               <td className="py-2.5 px-3">
                                 {pay?.status === 'paid' ? (
                                   <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
@@ -1616,7 +1610,7 @@ export default function ReportsPage() {
           <Modal
             isOpen={true}
             onClose={() => setSelectedGroupDossier(null)}
-            title={`Cohort Academic Dossier: ${grp.name} (${grp.group_code})`}
+            title={`Cohort Academic Dossier: ${grp.name}`}
             subtitle="Comprehensive Academic, Attendance & Financial Audit"
             maxWidth="4xl"
           >
@@ -1624,7 +1618,7 @@ export default function ReportsPage() {
               {/* Header Action Bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-blue-50/80 border border-blue-200 rounded-xl">
                 <div>
-                  <span className="font-bold text-blue-950 text-sm">{grp.name} • {grp.group_code}</span>
+                  <span className="font-bold text-blue-950 text-sm">{grp.name}</span>
                   <p className="text-slate-600 text-[11px] mt-0.5">
                     Staff In-Charge: <strong className="text-blue-800">{staffName}</strong> • Leader: <strong className="text-slate-800">{grp.leader?.full_name || 'Assigned'}</strong>
                   </p>

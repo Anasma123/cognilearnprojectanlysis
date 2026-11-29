@@ -101,7 +101,7 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
   const toggleStudentSelection = (studentId: string) => {
     const enrolledOther = getStudentEnrolledGroup(studentId);
     if (enrolledOther) {
-      alert(`Student is already assigned to "${enrolledOther.name} (${enrolledOther.group_code})". Students existing in a group are not allowed to be part of another group.`);
+      alert(`Student is already assigned to "${enrolledOther.name}". Students existing in a group are not allowed to be part of another group.`);
       return;
     }
 
@@ -477,7 +477,7 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
                         ? 'bg-blue-50/80 cursor-pointer hover:bg-blue-100/60'
                         : 'cursor-pointer hover:bg-white'
                     }`}
-                    title={enrolledOther ? `Already assigned to ${enrolledOther.name} (${enrolledOther.group_code})` : undefined}
+                    title={enrolledOther ? `Already assigned to ${enrolledOther.name}` : undefined}
                   >
                     <div className="flex items-center gap-2.5">
                       <div className={enrolledOther ? 'text-slate-400' : 'text-blue-600'}>
@@ -509,7 +509,7 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
                       {enrolledOther && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-semibold border border-slate-300">
                           <Lock className="w-2.5 h-2.5 text-slate-500" />
-                          Assigned: {enrolledOther.group_code || enrolledOther.name}
+                          Assigned: {enrolledOther.name}
                         </span>
                       )}
                     </div>

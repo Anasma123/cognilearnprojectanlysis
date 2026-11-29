@@ -60,7 +60,7 @@ export function AnalyticsCharts() {
         }
 
         return {
-          name: g.group_code || g.name,
+          name: g.name,
           title: proj?.title || g.project_title || g.name,
           progress: progress ?? 0,
           taskSummary
@@ -100,7 +100,7 @@ export function AnalyticsCharts() {
       }
 
       return {
-        name: grp?.group_code || p.project_code || 'Project',
+        name: grp?.name || p.title || 'Project',
         title: p.title || 'Dissertation',
         progress: progress ?? 0,
         taskSummary

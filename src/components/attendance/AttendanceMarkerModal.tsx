@@ -171,7 +171,7 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
                 const count = students.filter(s => s && s.group_id === g.id).length;
                 return (
                   <option key={g.id} value={g.id}>
-                    {g.name} ({g.group_code}) • {count} Students
+                    {g.name} • {count} Students
                   </option>
                 );
               })}

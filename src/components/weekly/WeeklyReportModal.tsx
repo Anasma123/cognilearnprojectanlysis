@@ -263,7 +263,7 @@ export function WeeklyReportModal({ isOpen, onClose }: WeeklyReportModalProps) {
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white shadow-2xs"
             >
               {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name} ({g.group_code})</option>
+                <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
           </div>
@@ -315,7 +315,7 @@ export function WeeklyReportModal({ isOpen, onClose }: WeeklyReportModalProps) {
                   <Sparkles className="w-3.5 h-3.5" />
                 </span>
                 <span className="text-xs font-bold text-blue-950">
-                  Live Auto-Synced Snapshot: <span className="text-blue-700 font-semibold">{selectedProject.title}</span> ({selectedGroup?.group_code})
+                  Live Auto-Synced Snapshot: <span className="text-blue-700 font-semibold">{selectedProject.title}</span> ({selectedGroup?.name})
                 </span>
               </div>
               <button

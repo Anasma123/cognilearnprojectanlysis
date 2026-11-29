@@ -114,7 +114,7 @@ export function ActivityAndDeadlines() {
             <div key={report.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 hover:bg-slate-100/50 transition-colors">
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <span className="text-xs font-bold text-slate-900">
-                  Week {report.week_number} • {report.group?.group_code}
+                  Week {report.week_number} • {report.group?.name || 'Group'}
                 </span>
                 <StatusBadge status={report.review_status} />
               </div>

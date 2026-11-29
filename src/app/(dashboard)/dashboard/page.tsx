@@ -138,7 +138,7 @@ export default function DashboardPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <span className="px-2.5 py-1 rounded bg-blue-800/80 text-blue-200 text-xs font-bold uppercase tracking-wider">
-                My Assigned Group: {myStudentGroup.group_code}
+                My Assigned Group: {myStudentGroup.name}
               </span>
               <h2 className="text-xl font-bold mt-2 text-white">
                 {myStudentProject.title}

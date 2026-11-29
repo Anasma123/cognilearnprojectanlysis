@@ -306,7 +306,7 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`${group.name} (${group.group_code})`}
+      title={group.name}
       subtitle={`360° Group Command Hub • ${group.college?.name || 'General'} • In-Charge: ${group.coordinator_name || group.mentor?.full_name || 'Staff'}`}
       maxWidth="5xl"
     >
@@ -316,8 +316,8 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full bg-blue-500/30 text-blue-200 text-[11px] font-bold font-mono">
-                  {group.group_code}
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-500/30 text-blue-200 text-[11px] font-bold">
+                  {group.name}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold uppercase">
                   {group.status}

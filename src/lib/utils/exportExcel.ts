@@ -17,7 +17,7 @@ export function exportStudentsToExcel(students: Student[], filename = 'Cognilear
     'College Name': s.college?.name || 'MES College',
     'Course': s.course?.name || s.department,
     'Class / Year': s.class_year,
-    'Group Code': s.group?.group_code || '-',
+    'Group Name': s.group?.name || '-',
     'Role in Group': s.assigned_role,
     'Joining Date': formatDateIndian(s.joining_date),
     'Status': s.status.toUpperCase(),
@@ -33,7 +33,6 @@ export function exportStudentsToExcel(students: Student[], filename = 'Cognilear
 export function exportGroupsToExcel(groups: Group[], filename = 'Cognilearn_Groups_Directory.xlsx') {
   const data = groups.map((g, index) => ({
     'Sl. No': index + 1,
-    'Group Code': g.group_code,
     'Group Name': g.name,
     'College': g.college?.name || 'MES College',
     'Course': g.course?.name || '-',
@@ -74,7 +73,7 @@ export function exportWeeklyReportsToExcel(reports: WeeklyReport[], filename = '
   const data = reports.map((w) => ({
     'Week': `Week ${w.week_number}`,
     'Date Period': `${formatDateIndian(w.start_date)} to ${formatDateIndian(w.end_date)}`,
-    'Group Code': w.group?.group_code || '-',
+    'Group Name': w.group?.name || '-',
     'Project Title': w.project?.title || '-',
     'Submitted By': w.submitter?.full_name || 'Group Member',
     'Submission Date': formatDateIndian(w.submitted_at),
@@ -150,7 +149,6 @@ export interface AutomatedStudentExportRow {
 export function exportAutomatedGroupReportToExcel(rows: AutomatedGroupExportRow[], filename = 'Cognilearn_Group_Intelligence_Report.xlsx') {
   const data = rows.map((r, idx) => ({
     'Sl. No': idx + 1,
-    'Group Code': r.group_code,
     'Group Name': r.group_name,
     'Project Title': r.project_title,
     'Lifecycle Status': r.lifecycle_status,
@@ -177,7 +175,6 @@ export function exportAutomatedStudentReportToExcel(rows: AutomatedStudentExport
     'Sl. No': idx + 1,
     'Reg No': r.student_reg_no,
     'Full Name': r.full_name,
-    'Group Code': r.group_code,
     'Group Name': r.group_name,
     'Role in Group': r.assigned_role,
     'Department': r.department,

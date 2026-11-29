@@ -333,7 +333,7 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
             >
               <option value="">{currentUser.role === 'staff' ? '-- Select Your Assigned Group --' : '-- No Group (Can cluster later) --'}</option>
               {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name} ({g.group_code})</option>
+                <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
             {currentUser.role === 'staff' && (
