@@ -494,9 +494,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   const applyCloudSnapshot = (cloud: CloudDatabaseSnapshot) => {
+    // Sanitize orphaned group_id on students if their group does not exist in groups
+    const activeGroupIds = new Set((cloud.groups || groups || []).map(g => g.id));
+    let sanitizedStudents = cloud.students;
+    if (sanitizedStudents && activeGroupIds.size > 0) {
+      sanitizedStudents = sanitizedStudents.map(s => {
+        if (s.group_id && !activeGroupIds.has(s.group_id)) {
+          return { ...s, group_id: undefined };
+        }
+        return s;
+      });
+    }
+
     if (cloud.colleges && hasChanged(colleges, cloud.colleges)) setColleges(cloud.colleges);
     if (cloud.courses && hasChanged(courses, cloud.courses)) setCourses(cloud.courses);
-    if (cloud.students && hasChanged(students, cloud.students)) setStudents(cloud.students);
+    if (sanitizedStudents && hasChanged(students, sanitizedStudents)) setStudents(sanitizedStudents);
     if (cloud.groups && hasChanged(groups, cloud.groups)) setGroups(cloud.groups);
     if (cloud.projects && hasChanged(projects, cloud.projects)) setProjects(cloud.projects);
     if (cloud.milestones && hasChanged(milestones, cloud.milestones)) setMilestones(cloud.milestones);
@@ -620,13 +632,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const clgs = Array.isArray(colleges) ? colleges : initialColleges;
     const crss = Array.isArray(courses) ? courses : initialCourses;
     const grps = Array.isArray(groups) ? groups : initialGroups;
+    const activeGroupIds = new Set(grps.map(g => g.id));
 
     return list.map(s => {
       if (!s) return null;
+      const validGroupId = s.group_id && activeGroupIds.has(s.group_id) ? s.group_id : undefined;
       const college = clgs.find(c => c && c.id === s.college_id);
       const course = crss.find(c => c && c.id === s.course_id);
-      const group = grps.find(g => g && g.id === s.group_id);
-      return { ...s, college, course, group };
+      const group = validGroupId ? grps.find(g => g && g.id === validGroupId) : undefined;
+      return { ...s, group_id: validGroupId, college, course, group };
     }).filter(Boolean) as Student[];
   }, [students, colleges, courses, groups]);
 
@@ -707,7 +721,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const course = crss.find(c => c && c.id === g.course_id);
       const mentor = mntrs.find(m => m && m.id === g.mentor_id);
       const leader = studs.find(s => s && s.id === g.group_leader_id);
-      const members = studs.filter(s => s && s.group_id === g.id);
+      const members = studs.filter(s => s && (s.group_id === g.id || (g.member_ids || []).includes(s.id)));
       const project = enrichedProjects.find(p => p && p.group_id === g.id);
       return { ...g, college, course, mentor, leader, members, project };
     }).filter(Boolean) as Group[];
@@ -1244,16 +1258,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const now = new Date().toISOString();
     const newGroupId = generateUUID();
 
-    // Disallow students who already exist in any other group
+    // Disallow students who already exist in any other active group
+    const activeGroupIds = new Set(groups.map(g => g.id));
     const existingGroupStudentIds = new Set<string>();
     groups.forEach(g => {
       (g.member_ids || []).forEach(mid => existingGroupStudentIds.add(mid));
     });
     students.forEach(s => {
-      if (s.group_id) existingGroupStudentIds.add(s.id);
+      if (s.group_id && activeGroupIds.has(s.group_id)) {
+        existingGroupStudentIds.add(s.id);
+      }
     });
 
-    // Only allow students that do not already belong to any other group
+    // Only allow students that do not already belong to another active group
     const validMemberIds = (data.member_ids || []).filter(sid => !existingGroupStudentIds.has(sid));
 
     const newGroup: Group = {
@@ -1323,9 +1340,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
 
-    // Prevent adding students who already belong to another group
+    // Prevent adding students who already belong to another active group
     let sanitizedMemberIds = updates.member_ids;
     if (sanitizedMemberIds !== undefined) {
+      const activeGroupIds = new Set(groups.map(g => g.id));
       const otherGroupStudentIds = new Set<string>();
       groups.forEach(g => {
         if (g.id !== id) {
@@ -1333,7 +1351,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       });
       students.forEach(s => {
-        if (s.group_id && s.group_id !== id) {
+        if (s.group_id && s.group_id !== id && activeGroupIds.has(s.group_id)) {
           otherGroupStudentIds.add(s.id);
         }
       });
@@ -1360,9 +1378,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           cloudUpsert('students', updated, ['college', 'course', 'group']);
           return updated;
         } else if (s.group_id === id) {
-          const updated = { ...s, group_id: undefined, assigned_role: s.assigned_role === 'Team Leader' ? ('Member' as const) : s.assigned_role, updated_at: now };
+          const updated = {
+            ...s,
+            group_id: null as any,
+            assigned_role: s.assigned_role === 'Team Leader' ? ('Member' as const) : s.assigned_role,
+            updated_at: now
+          };
           cloudUpsert('students', updated, ['college', 'course', 'group']);
-          return updated;
+          return { ...updated, group_id: undefined };
         }
         return s;
       }));
@@ -1391,12 +1414,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // Unassign students from this deleted group
     setStudents(prev => prev.map(s => {
-      if (s.group_id === id) {
-        const updated = { ...s, group_id: undefined, assigned_role: s.assigned_role === 'Team Leader' ? ('Member' as const) : s.assigned_role, updated_at: new Date().toISOString() };
+      const isMember = s.group_id === id || (target?.member_ids && target.member_ids.includes(s.id));
+      if (isMember) {
+        const updated = {
+          ...s,
+          group_id: null as any,
+          assigned_role: s.assigned_role === 'Team Leader' ? ('Member' as const) : s.assigned_role,
+          updated_at: new Date().toISOString()
+        };
         cloudUpsert('students', updated, ['college', 'course', 'group']);
-        return updated;
+        return { ...updated, group_id: undefined };
       }
       return s;
+    }));
+
+    // Clear group_id from payment records for this deleted group
+    setPayments(prev => prev.map(p => {
+      if (p.group_id === id) {
+        const updatedPay = { ...p, group_id: null as any, updated_at: new Date().toISOString() };
+        cloudUpsert('student_payments', updatedPay, ['student', 'group']);
+        return { ...updatedPay, group_id: undefined };
+      }
+      return p;
     }));
 
     logActivity('GROUP_DELETED', 'group', `Disbanded project group ${target?.name || id} and auto-deleted associated project`, id);

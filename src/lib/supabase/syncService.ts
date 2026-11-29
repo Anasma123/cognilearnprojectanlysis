@@ -136,7 +136,7 @@ export function cleanRecord<T extends Record<string, any>>(
   const clean: Record<string, any> = {};
 
   for (const [k, v] of Object.entries(record)) {
-    if (relationsToStrip.includes(k) || v === undefined) {
+    if (relationsToStrip.includes(k)) {
       continue;
     }
     // Whitelist only columns that actually exist in PostgreSQL for this table
@@ -153,6 +153,9 @@ export function cleanRecord<T extends Record<string, any>>(
         clean[k] = v;
       }
     } else {
+      if (v === undefined) {
+        continue;
+      }
       clean[k] = v;
     }
   }
