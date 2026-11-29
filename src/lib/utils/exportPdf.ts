@@ -1009,7 +1009,7 @@ export function generateFinalProjectReportPdf(
   autoTable(doc, {
     startY: currentY + 3,
     head: [['#', 'Document Title', 'File Name', 'Uploaded Date']],
-    body: docRows.length > 0 ? docRows : [['-', 'Project Dissertation SRS & Source Archive', 'Dissertation_SRS_v1.0.pdf', formatDateIndian(project.start_date)]],
+    body: docRows.length > 0 ? docRows : [['-', 'No project documents uploaded yet', '-', '-']],
     theme: 'striped',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
     styles: { fontSize: 7.5, overflow: 'linebreak' },

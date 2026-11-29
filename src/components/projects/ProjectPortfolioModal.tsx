@@ -332,11 +332,10 @@ export function ProjectPortfolioModal({ isOpen, onClose, project }: ProjectPortf
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {projectDocs.length === 0 ? (
-                  <tr className="hover:bg-slate-50/60">
-                    <td className="py-2 px-3 text-slate-400 font-mono text-[11px]">1</td>
-                    <td className="py-2 px-3 font-semibold text-slate-800">Project Dissertation SRS Documentation</td>
-                    <td className="py-2 px-3 font-mono text-slate-500 text-[11px]">Dissertation_SRS_v1.0.pdf</td>
-                    <td className="py-2 px-3 text-slate-500">{formatDateIndian(project.start_date)}</td>
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-slate-400 text-xs">
+                      No documents uploaded for this project yet.
+                    </td>
                   </tr>
                 ) : (
                   projectDocs.map((d, idx) => (
