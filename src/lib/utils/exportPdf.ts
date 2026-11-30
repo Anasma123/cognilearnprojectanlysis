@@ -5,7 +5,7 @@
 
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Student, Group, Project, AttendanceRecord, WeeklyReport, Evaluation, College, Course, StudentPayment, Task, ProjectDocument } from '../types';
+import { Student, Group, Project, AttendanceRecord, WeeklyReport, Evaluation, College, Course, StudentPayment, Task, ProjectDocument, StaffMember } from '../types';
 import { formatDateIndian } from './formatters';
 
 const PRIMARY_COLOR: [number, number, number] = [15, 23, 42]; // Navy #0f172a
@@ -1078,7 +1078,7 @@ export function generateFinalProjectReportPdf(
 }
 
 /**
- * Generate Comprehensive Institutional College Report PDF
+ * Generate Comprehensive Institutional College Master Dossier PDF
  */
 export function generateCollegeReportPdf({
   college,
@@ -1087,7 +1087,9 @@ export function generateCollegeReportPdf({
   groups = [],
   projects = [],
   payments = [],
-  attendance = []
+  attendance = [],
+  staffMembers = [],
+  tasks = []
 }: {
   college: College;
   departments?: Course[];
@@ -1096,6 +1098,8 @@ export function generateCollegeReportPdf({
   projects?: Project[];
   payments?: StudentPayment[];
   attendance?: AttendanceRecord[];
+  staffMembers?: StaffMember[];
+  tasks?: Task[];
 }) {
   const doc = new jsPDF();
   const collegeName = college?.name || 'MES College';
@@ -1104,100 +1108,195 @@ export function generateCollegeReportPdf({
   // 1. Header
   addCognilearnHeader(
     doc,
-    `INSTITUTIONAL REPORT: ${collegeName.toUpperCase()}`,
-    `College Code: ${collegeCode} | Comprehensive Academic, Cohort & Financial Audit`
+    `INSTITUTIONAL MASTER DOSSIER: ${collegeName.toUpperCase()}`,
+    `College Code: ${collegeCode} | Full Academic, Cohort, Project, Attendance & Financial Audit`
   );
 
-  // Compute metrics
+  // Compute Core Metrics
   const totalStudents = students.length;
   const totalGroups = groups.length;
   const totalProjects = projects.length;
-  const completedProjects = projects.filter(p => p && p.status === 'completed').length;
-  const ongoingProjects = projects.filter(p => p && p.status === 'in_progress').length;
+  const completedProjects = projects.filter(p => p && (p.status === 'completed' || p.progress_percentage === 100)).length;
+  const ongoingProjects = projects.filter(p => p && p.status !== 'completed' && (p.progress_percentage || 0) < 100).length;
 
   const avgProgress = projects.length > 0
     ? Math.round(projects.reduce((acc, p) => acc + ((p && p.progress_percentage) || 0), 0) / projects.length)
     : 0;
 
+  // Financial Metrics
+  const totalFeeAssessed = payments.reduce((acc, p) => acc + ((p && p.total_fee) || 0), 0) || (totalStudents * 5000);
   const totalFeeCollected = payments.reduce((acc, p) => acc + ((p && p.paid_amount) || 0), 0);
-  const totalFeePending = payments.reduce((acc, p) => acc + ((p && p.balance_amount) || 0), 0);
+  const totalFeePending = Math.max(0, totalFeeAssessed - totalFeeCollected);
+  const collectionRate = totalFeeAssessed > 0 ? Math.round((totalFeeCollected / totalFeeAssessed) * 100) : 0;
+  const fullyPaidStudents = payments.filter(p => p && (p.status === 'paid' || p.balance_amount === 0)).length;
+  const pendingStudents = Math.max(0, totalStudents - fullyPaidStudents);
+
+  // Attendance Metrics & Mapping
+  const studentAttMap = new Map<string, { total: number; present: number; percentage: number }>();
+  attendance.forEach(rec => {
+    if (!rec || !rec.student_id) return;
+    const cur = studentAttMap.get(rec.student_id) || { total: 0, present: 0, percentage: 100 };
+    cur.total += 1;
+    if (rec.status === 'present' || rec.status === 'late') cur.present += 1;
+    cur.percentage = Math.round((cur.present / cur.total) * 100);
+    studentAttMap.set(rec.student_id, cur);
+  });
 
   const totalAttendanceRecords = attendance.length;
   const presentRecords = attendance.filter(a => a && (a.status === 'present' || a.status === 'late')).length;
+  const absentRecords = attendance.filter(a => a && a.status === 'absent').length;
+  const leaveRecords = attendance.filter(a => a && a.status === 'leave').length;
   const attendanceRate = totalAttendanceRecords > 0
     ? Math.round((presentRecords / totalAttendanceRecords) * 100)
     : 100;
 
+  const lowAttStudents = students.filter(s => {
+    const a = studentAttMap.get(s.id);
+    return a && a.total > 0 && a.percentage < 75;
+  });
+
+  // Staff / Faculty Coordinators
+  const staffIdSet = new Set<string>();
+  groups.forEach(g => { if (g.mentor_id) staffIdSet.add(g.mentor_id); });
+  projects.forEach(p => { if (p.mentor_id) staffIdSet.add(p.mentor_id); });
+  const collegeStaff = (staffMembers || []).filter(sm => {
+    const isAssigned = groups.some(g => g.mentor_id === sm.id || g.coordinator_name === sm.full_name);
+    return staffIdSet.has(sm.id) || isAssigned;
+  });
+
   // 2. Executive Summary KPI Table
   const kpiRows = [
-    ['Total Enrolled Students', `${totalStudents} Students`, 'Total Project Groups', `${totalGroups} Groups`],
-    ['Projects Active / Done', `${ongoingProjects} Ongoing / ${completedProjects} Completed`, 'Average Project Progress', `${avgProgress}%`],
-    ['Total Fee Collected', `INR ${totalFeeCollected.toLocaleString('en-IN')}`, 'Pending Fee Balance', `INR ${totalFeePending.toLocaleString('en-IN')}`],
-    ['Overall Attendance Rate', `${attendanceRate}%`, 'Affiliated Departments', `${departments.length} Courses/Depts`],
+    ['Total Enrolled Students', `${totalStudents} Students`, 'Total Cohort Groups', `${totalGroups} Project Groups`],
+    ['Capstone Projects Active / Done', `${ongoingProjects} Active / ${completedProjects} Done`, 'Average Cohort Velocity', `${avgProgress}% Progress`],
+    ['Total Fee Commitment', `INR ${totalFeeAssessed.toLocaleString('en-IN')}`, 'Fee Realization Rate', `${collectionRate}% (INR ${totalFeeCollected.toLocaleString('en-IN')})`],
+    ['Outstanding Fee Receivables', `INR ${totalFeePending.toLocaleString('en-IN')}`, 'Overall Lab Attendance', `${attendanceRate}% (${lowAttStudents.length} Low <75%)`],
+    ['Affiliated Departments', `${departments.length} Degree Courses`, 'Faculty Mentors in Charge', `${collegeStaff.length} Faculty Members`]
   ];
 
   autoTable(doc, {
     startY: 50,
-    head: [['Executive Parameter', 'Value', 'Executive Parameter', 'Value']],
+    head: [['Executive Metric', 'Value', 'Executive Metric', 'Value']],
     body: kpiRows,
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
-    styles: { fontSize: 8.5, cellPadding: 3.5 },
+    styles: { fontSize: 8, cellPadding: 3 },
   });
 
-  // 3. Project Groups Roster
+  // 3. Academic Departments & Degree Programs
   let currentY = (doc as any).lastAutoTable.finalY + 8;
-  doc.setFontSize(11);
+  if (currentY > 230) { doc.addPage(); currentY = 20; }
+
+  doc.setFontSize(10.5);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...PRIMARY_COLOR);
-  doc.text('Project Groups & Dissertation Overview:', 14, currentY);
+  doc.text('1. Academic Departments & Degree Programs:', 14, currentY);
 
-  const groupRows = groups.map((g, idx) => {
-    const proj = projects.find(p => p && p.group_id === g.id) || g.project;
+  const deptRows = departments.map((d, idx) => {
+    const deptStudents = students.filter(s => s && (s.course_id === d.id || s.department === d.name));
+    const deptGroups = groups.filter(g => g && g.course_id === d.id);
     return [
       idx + 1,
-      g.name,
-      proj?.title || g.project_title || 'Dissertation in Progress',
-      g.leader?.full_name || 'Assigned Member',
-      g.mentor?.full_name || 'Assigned Faculty',
-      `${proj?.progress_percentage || 0}%`,
-      (g.status || 'Active').toUpperCase()
+      d.name,
+      d.code || 'DEPT',
+      (d as any).duration || (d as any).class_year || '3 Years Undergraduate',
+      `${deptStudents.length} Students`,
+      `${deptGroups.length} Groups`
     ];
   });
 
   autoTable(doc, {
     startY: currentY + 3,
-    head: [['#', 'Group Name', 'Project Title', 'Leader', 'Mentor', 'Progress', 'Status']],
-    body: groupRows.length > 0 ? groupRows : [['-', 'No project groups registered under this college', '-', '-', '-', '-', '-']],
+    head: [['#', 'Department / Program Name', 'Code', 'Duration / Level', 'Enrolled Students', 'Cohort Groups']],
+    body: deptRows.length > 0 ? deptRows : [['-', 'No departments configured under this college', '-', '-', '-', '-']],
     theme: 'striped',
     headStyles: { fillColor: ACCENT_COLOR, textColor: 255 },
-    styles: { fontSize: 7.5, cellPadding: 2.5 },
+    styles: { fontSize: 7.5, cellPadding: 2.2 },
   });
 
-  // 4. Student Enrolled Roster & Financial Ledger
+  // 4. Project Cohorts & Capstone System Architecture
   currentY = (doc as any).lastAutoTable.finalY + 8;
-  if (currentY > 230) {
-    doc.addPage();
-    currentY = 20;
-  }
+  if (currentY > 230) { doc.addPage(); currentY = 20; }
 
-  doc.setFontSize(11);
+  doc.setFontSize(10.5);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...PRIMARY_COLOR);
-  doc.text('Enrolled Students & Fee Ledger Audit:', 14, currentY);
+  doc.text('2. Cohort Groups & Capstone System Architecture:', 14, currentY);
+
+  const groupRows = groups.map((g, idx) => {
+    const proj = projects.find(p => p && p.group_id === g.id) || g.project;
+    const staffName = g.coordinator_name || g.mentor?.full_name || proj?.mentor?.full_name || 'Staff Coordinator';
+    const tech = (proj?.technologies && proj.technologies.length > 0)
+      ? proj.technologies.slice(0, 3).join(', ')
+      : 'Next.js, Tailwind, DB';
+
+    // Verified lifecycle phases
+    const lp = proj?.lifecycle_phases;
+    const phaseStr = lp
+      ? `P:${lp.planning ? 'Y' : 'N'} D:${lp.design ? 'Y' : 'N'} V:${lp.development ? 'Y' : 'N'} T:${lp.testing ? 'Y' : 'N'}`
+      : 'P:N D:N V:N T:N';
+
+    return [
+      idx + 1,
+      g.name,
+      g.group_code || `GRP-${idx + 1}`,
+      proj?.title || g.project_title || g.name,
+      tech,
+      staffName,
+      g.leader?.full_name || 'Assigned Member',
+      phaseStr,
+      `${proj?.progress_percentage || 0}%`,
+      (proj?.status || g.status || 'Active').toUpperCase()
+    ];
+  });
+
+  autoTable(doc, {
+    startY: currentY + 3,
+    head: [['#', 'Group', 'Code', 'Project Title', 'Tech Stack', 'Staff In-Charge', 'Leader', 'Phases', 'Progress', 'Status']],
+    body: groupRows.length > 0 ? groupRows : [['-', 'No project groups registered', '-', '-', '-', '-', '-', '-', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
+    styles: { fontSize: 7, cellPadding: 2 },
+    columnStyles: {
+      0: { cellWidth: 8, halign: 'center' },
+      1: { cellWidth: 14, fontStyle: 'bold' },
+      2: { cellWidth: 16 },
+      3: { cellWidth: 42 },
+      4: { cellWidth: 32 },
+      5: { cellWidth: 26 },
+      6: { cellWidth: 22 },
+      7: { cellWidth: 18, halign: 'center' },
+      8: { cellWidth: 14, halign: 'center', fontStyle: 'bold' },
+      9: { cellWidth: 16, halign: 'center' }
+    }
+  });
+
+  // 5. Enrolled Student Directory, Attendance & Fee Ledger
+  currentY = (doc as any).lastAutoTable.finalY + 8;
+  if (currentY > 230) { doc.addPage(); currentY = 20; }
+
+  doc.setFontSize(10.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...PRIMARY_COLOR);
+  doc.text('3. Enrolled Student Directory, Lab Attendance & Fee Ledger Audit:', 14, currentY);
 
   const studentRows = students.map((s, idx) => {
     const pay = payments.find(p => p && p.student_id === s.id);
     const grp = groups.find(g => g && g.id === s.group_id);
-    const paidAmt = pay ? pay.paid_amount : 0;
-    const dueAmt = pay ? pay.balance_amount : (s.total_fee || 5000);
+    const paidAmt = pay ? pay.paid_amount : (s.paid_amount || 0);
+    const dueAmt = pay ? pay.balance_amount : Math.max(0, (s.total_fee || 5000) - (s.paid_amount || 0));
+    const attStat = studentAttMap.get(s.id);
+    const attPercent = attStat && attStat.total > 0 ? `${attStat.percentage}%` : '100%';
+    const isLowAtt = attStat && attStat.total > 0 && attStat.percentage < 75;
+
     return [
       idx + 1,
-      s.student_reg_no,
+      s.student_reg_no || `ST-${idx + 1}`,
       s.full_name,
-      s.course?.name || s.department || 'N/A',
+      s.phone || '-',
+      s.course?.name || s.department || 'BCA',
       grp?.name || 'Unassigned',
       s.assigned_role || 'Member',
+      isLowAtt ? `${attPercent} (!)` : attPercent,
       `INR ${paidAmt.toLocaleString('en-IN')}`,
       dueAmt === 0 ? 'PAID' : `INR ${dueAmt.toLocaleString('en-IN')}`,
       (s.status || 'active').toUpperCase()
@@ -1206,15 +1305,24 @@ export function generateCollegeReportPdf({
 
   autoTable(doc, {
     startY: currentY + 3,
-    head: [['#', 'Reg No', 'Student Name', 'Dept/Course', 'Group', 'Role', 'Paid', 'Due', 'Status']],
-    body: studentRows.length > 0 ? studentRows : [['-', '-', 'No students enrolled under this college', '-', '-', '-', '-', '-', '-']],
+    head: [['#', 'Reg No', 'Student Name', 'Phone', 'Dept/Course', 'Group', 'Role', 'Att %', 'Paid', 'Due', 'Status']],
+    body: studentRows.length > 0 ? studentRows : [['-', '-', 'No students enrolled under this college', '-', '-', '-', '-', '-', '-', '-', '-']],
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
-    styles: { fontSize: 7, cellPadding: 2.2 },
+    styles: { fontSize: 6.8, cellPadding: 2 },
     didParseCell: (data) => {
+      // Highlight low attendance in red
       if (data.column.index === 7) {
+        if (String(data.cell.raw).includes('(!)')) {
+          data.cell.styles.textColor = [225, 29, 72];
+          data.cell.styles.fontStyle = 'bold';
+        }
+      }
+      // Highlight fee clearance in green, dues in red
+      if (data.column.index === 9) {
         if (data.cell.raw === 'PAID') {
           data.cell.styles.textColor = [16, 185, 129];
+          data.cell.styles.fontStyle = 'bold';
         } else if (String(data.cell.raw).startsWith('INR') && data.cell.raw !== 'INR 0') {
           data.cell.styles.textColor = [225, 29, 72];
         }
@@ -1222,9 +1330,70 @@ export function generateCollegeReportPdf({
     }
   });
 
-  // 5. Signature Block
+  // 6. Faculty Mentors & Staff In-Charge
+  currentY = (doc as any).lastAutoTable.finalY + 8;
+  if (currentY > 230) { doc.addPage(); currentY = 20; }
+
+  doc.setFontSize(10.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...PRIMARY_COLOR);
+  doc.text('4. Faculty Mentors & Staff In-Charge Directory:', 14, currentY);
+
+  const staffRows = collegeStaff.map((sm, idx) => {
+    const assigned = groups.filter(g => g && (g.mentor_id === sm.id || g.coordinator_name === sm.full_name));
+    const groupNames = assigned.map(g => g.name).join(', ') || 'General Academic Supervision';
+    return [
+      idx + 1,
+      sm.full_name,
+      sm.role ? sm.role.toUpperCase() : 'FACULTY COORDINATOR',
+      sm.email || '-',
+      sm.phone || '-',
+      groupNames
+    ];
+  });
+
+  autoTable(doc, {
+    startY: currentY + 3,
+    head: [['#', 'Staff / Mentor Name', 'Designation / Role', 'Email Address', 'Phone', 'Supervised Cohort Groups']],
+    body: staffRows.length > 0 ? staffRows : [['-', 'No assigned faculty coordinators recorded', '-', '-', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: ACCENT_COLOR, textColor: 255 },
+    styles: { fontSize: 7.2, cellPadding: 2.2 },
+  });
+
+  // 7. Attendance Health & Financial Audit Analytics Summary
+  currentY = (doc as any).lastAutoTable.finalY + 8;
+  if (currentY > 230) { doc.addPage(); currentY = 20; }
+
+  doc.setFontSize(10.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...PRIMARY_COLOR);
+  doc.text('5. Lab Attendance Discipline & Financial Collections Audit:', 14, currentY);
+
+  const lowAttSummaryNames = lowAttStudents.length > 0
+    ? lowAttStudents.map(s => `${s.full_name} (${studentAttMap.get(s.id)?.percentage || 0}%)`).join(', ')
+    : 'None (100% of students meet attendance compliance)';
+
+  const auditSummaryRows = [
+    ['Total Logged Lab Sessions', `${totalAttendanceRecords} Sessions`, 'Assessed Fee Commitment', `INR ${totalFeeAssessed.toLocaleString('en-IN')}`],
+    ['Present / Validated Sessions', `${presentRecords} Sessions (${attendanceRate}%)`, 'Collected Revenue to Date', `INR ${totalFeeCollected.toLocaleString('en-IN')} (${collectionRate}%)`],
+    ['Absent / Excused Sessions', `${absentRecords} Absent | ${leaveRecords} Leave`, 'Outstanding Balance Dues', `INR ${totalFeePending.toLocaleString('en-IN')}`],
+    ['Students with < 75% Attendance', `${lowAttStudents.length} Students Flagged`, 'Fee Clearance Breakdown', `${fullyPaidStudents} Paid in Full | ${pendingStudents} Pending`],
+    ['Discipline Intervention List', lowAttSummaryNames, 'Audit Recommendation', lowAttStudents.length > 0 ? 'Attendance warning notice required' : 'Academic performance in good standing']
+  ];
+
+  autoTable(doc, {
+    startY: currentY + 3,
+    head: [['Attendance Metric', 'Session Data', 'Financial Ledger Metric', 'Collection Data']],
+    body: auditSummaryRows,
+    theme: 'grid',
+    headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
+    styles: { fontSize: 7.2, cellPadding: 2.5 },
+  });
+
+  // 8. Official Signature Block
   let lastY = (doc as any).lastAutoTable.finalY + 12;
-  if (lastY > 250) {
+  if (lastY > 245) {
     doc.addPage();
     lastY = 25;
   }
@@ -1248,7 +1417,7 @@ export function generateCollegeReportPdf({
   doc.text('MES Project Verification Cell', 135, sigY + 9);
 
   addReportFooter(doc);
-  doc.save(`College_${collegeName.replace(/[^a-zA-Z0-9]/g, '_')}_Report.pdf`);
+  doc.save(`College_${collegeName.replace(/[^a-zA-Z0-9]/g, '_')}_Master_Dossier.pdf`);
 }
 
 /**

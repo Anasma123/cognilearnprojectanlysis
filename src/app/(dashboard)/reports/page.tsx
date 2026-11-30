@@ -52,7 +52,13 @@ import {
   Presentation,
   Check,
   Clock,
-  AlertCircle
+  AlertCircle,
+  Phone,
+  Mail,
+  ShieldCheck,
+  Award,
+  BookOpen,
+  UserCheck
 } from 'lucide-react';
 
 export default function ReportsPage() {
@@ -72,7 +78,9 @@ export default function ReportsPage() {
 
   // Full College Dossier Modal State
   const [showCollegeModal, setShowCollegeModal] = useState(false);
-  const [collegeActiveTab, setCollegeActiveTab] = useState<'groups' | 'students' | 'departments'>('groups');
+  const [collegeActiveTab, setCollegeActiveTab] = useState<'overview' | 'groups' | 'students' | 'departments' | 'staff' | 'finance'>('overview');
+  const [collegeModalSearch, setCollegeModalSearch] = useState('');
+  const [collegeModalDeptFilter, setCollegeModalDeptFilter] = useState('ALL');
 
   // Comprehensive Group Dossier Modal State
   const [selectedGroupDossier, setSelectedGroupDossier] = useState<Group | null>(null);
@@ -201,6 +209,79 @@ export default function ReportsPage() {
     return map;
   }, [attendance]);
 
+  // Students with Low Attendance (< 75%)
+  const lowAttendanceStudents = useMemo(() => {
+    return collegeStudents.filter(s => {
+      const att = studentAttendanceMap.get(s.id);
+      return att && att.total > 0 && att.percentage < 75;
+    });
+  }, [collegeStudents, studentAttendanceMap]);
+
+  // Faculty & Coordinators for Current College
+  const collegeStaffList = useMemo(() => {
+    const list: {
+      staff: any;
+      assignedGroups: Group[];
+      assignedProjects: Project[];
+    }[] = [];
+
+    const staffIdSet = new Set<string>();
+    collegeGroups.forEach(g => { if (g.mentor_id) staffIdSet.add(g.mentor_id); });
+    collegeProjects.forEach(p => { if (p.mentor_id) staffIdSet.add(p.mentor_id); });
+
+    (staffMembers || []).forEach(sm => {
+      const assignedGrp = collegeGroups.filter(g => g.mentor_id === sm.id || g.coordinator_name === sm.full_name);
+      const assignedPrj = collegeProjects.filter(p => p.mentor_id === sm.id);
+      if (staffIdSet.has(sm.id) || assignedGrp.length > 0 || assignedPrj.length > 0) {
+        list.push({ staff: sm, assignedGroups: assignedGrp, assignedProjects: assignedPrj });
+      }
+    });
+
+    // Also include mentors directly assigned on groups
+    collegeGroups.forEach(g => {
+      if (g.mentor && !list.some(item => item.staff.id === g.mentor?.id || item.staff.full_name === g.mentor?.full_name)) {
+        list.push({
+          staff: {
+            id: g.mentor.id,
+            full_name: g.mentor.full_name,
+            email: g.mentor.email,
+            phone: g.mentor.phone,
+            role: 'staff',
+            designation: 'Project Mentor',
+            is_active: true
+          },
+          assignedGroups: [g],
+          assignedProjects: collegeProjects.filter(p => p.group_id === g.id)
+        });
+      }
+    });
+
+    return list;
+  }, [collegeGroups, collegeProjects, staffMembers]);
+
+  // Comprehensive Financials for College
+  const collegeFinancials = useMemo(() => {
+    const assessed = collegePayments.reduce((acc, p) => acc + ((p && p.total_fee) || 0), 0) || (collegeStudents.length * 5000);
+    const collected = collegePayments.reduce((acc, p) => acc + ((p && p.paid_amount) || 0), 0);
+    const pending = Math.max(0, assessed - collected);
+    const fullyPaidCount = collegePayments.filter(p => p && (p.status === 'paid' || p.balance_amount === 0)).length;
+    const pendingStudents = collegeStudents.filter(s => {
+      const pay = collegePayments.find(p => p.student_id === s.id);
+      if (!pay) return (s.paid_amount || 0) < (s.total_fee || 5000);
+      return pay.status !== 'paid' && (pay.balance_amount || 0) > 0;
+    });
+    const rate = assessed > 0 ? Math.round((collected / assessed) * 100) : 0;
+    return {
+      assessed,
+      collected,
+      pending,
+      fullyPaidCount,
+      pendingCount: pendingStudents.length,
+      pendingStudents,
+      rate
+    };
+  }, [collegePayments, collegeStudents]);
+
   // Filtered & Sorted Groups
   const filteredGroups = useMemo(() => {
     let list = collegeGroups.filter(g => {
@@ -315,7 +396,9 @@ export default function ReportsPage() {
       groups: collegeGroups,
       projects: collegeProjects,
       payments: collegePayments,
-      attendance: collegeAttendance
+      attendance: collegeAttendance,
+      staffMembers: staffMembers,
+      tasks: tasks
     });
   };
 
@@ -1150,6 +1233,14 @@ export default function ReportsPage() {
               <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setShowCollegeModal(true)}
+                  className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Eye className="w-4 h-4" />
+                  View
+                </button>
+                <button
+                  type="button"
                   onClick={handleDownloadCollegePdf}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                 >
@@ -1368,189 +1459,744 @@ export default function ReportsPage() {
         <Modal
           isOpen={true}
           onClose={() => setShowCollegeModal(false)}
-          title={`Institutional Report: ${currentCollege.name}`}
-          subtitle={`College Code: ${currentCollege.code || 'N/A'} | Enrolled Cohort Dossier`}
-          maxWidth="4xl"
+          title={`Institutional Master Dossier: ${currentCollege.name}`}
+          subtitle={`College Code: ${currentCollege.code || 'MES-INST'} | Official Comprehensive Academic, Attendance & Financial Audit`}
+          maxWidth="6xl"
         >
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-slate-900">{currentCollege.name}</span>
-                  <span className="text-[10px] font-mono bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-bold">
-                    {currentCollege.code || 'INST'}
+          <div className="space-y-5">
+            {/* Executive College Hero Banner */}
+            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 p-5 rounded-2xl text-white shadow-md border border-slate-700/60">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="p-2 rounded-xl bg-blue-500/20 text-blue-300 border border-blue-400/30">
+                    <Building2 className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black tracking-tight text-white">{currentCollege.name}</h3>
+                    <p className="text-xs text-slate-300">
+                      Institutional Code: <span className="font-mono font-bold text-blue-300">{currentCollege.code || 'MES-INST'}</span> &middot; Academic Year: 2024–2025
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-300">
+                  <span className="inline-flex items-center gap-1">
+                    <GraduationCap className="w-3.5 h-3.5 text-blue-400" />
+                    <strong className="text-white">{collegeMetrics.totalStudents}</strong> Enrolled Students
+                  </span>
+                  <span>&bull;</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5 text-indigo-400" />
+                    <strong className="text-white">{collegeMetrics.totalGroups}</strong> Project Groups
+                  </span>
+                  <span>&bull;</span>
+                  <span className="inline-flex items-center gap-1">
+                    <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
+                    <strong className="text-white">{collegeMetrics.avgProgress}%</strong> Mean Velocity
+                  </span>
+                  <span>&bull;</span>
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarCheck2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <strong className="text-white">{collegeMetrics.attendancePercentage}%</strong> Lab Attendance
                   </span>
                 </div>
-                <p className="text-xs text-slate-500">
-                  {collegeMetrics.totalStudents} Students &middot; {collegeMetrics.totalGroups} Project Groups &middot; Fee Collected: {formatCurrencyIndian(collegeMetrics.totalFeeCollected)}
-                </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              {/* Action Buttons inside Modal */}
+              <div className="flex flex-wrap items-center gap-2 self-stretch lg:self-center">
                 <button
                   type="button"
                   onClick={handleDownloadCollegePdf}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl shadow-sm transition-all cursor-pointer"
                 >
-                  <FileDown className="w-3.5 h-3.5" />
-                  Export Official PDF
+                  <FileDown className="w-4 h-4" />
+                  Download Master PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl border border-white/20 transition-all cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print Dossier
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportStudentsToExcel(collegeStudents, `${currentCollege.code || 'MES'}_Full_Student_Roster.xlsx`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-semibold rounded-xl shadow-sm transition-all cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Export Excel
                 </button>
               </div>
             </div>
 
+            {/* Quick KPI Stat Chips */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Students</span>
+                <p className="text-base font-black text-slate-900 mt-0.5">{collegeMetrics.totalStudents}</p>
+                <span className="text-[10px] text-slate-500">Active Enrollment</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Cohort Groups</span>
+                <p className="text-base font-black text-indigo-700 mt-0.5">{collegeMetrics.totalGroups}</p>
+                <span className="text-[10px] text-indigo-600">{collegeMetrics.completedProjects} Completed</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Mean Velocity</span>
+                <p className="text-base font-black text-amber-600 mt-0.5">{collegeMetrics.avgProgress}%</p>
+                <span className="text-[10px] text-slate-500">Across All Projects</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Lab Attendance</span>
+                <p className="text-base font-black text-emerald-700 mt-0.5">{collegeMetrics.attendancePercentage}%</p>
+                <span className={`text-[10px] font-bold ${lowAttendanceStudents.length > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  {lowAttendanceStudents.length > 0 ? `${lowAttendanceStudents.length} Flagged <75%` : '100% Compliant'}
+                </span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Fee Commitment</span>
+                <p className="text-base font-black text-slate-900 mt-0.5">{formatCurrencyIndian(collegeFinancials.assessed)}</p>
+                <span className="text-[10px] text-slate-500">{collegeFinancials.fullyPaidCount} Paid In Full</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Outstanding Due</span>
+                <p className="text-base font-black text-rose-600 mt-0.5">{formatCurrencyIndian(collegeFinancials.pending)}</p>
+                <span className="text-[10px] text-slate-500">{collegeFinancials.rate}% Realization</span>
+              </div>
+            </div>
+
             {/* Modal Navigation Tabs */}
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2 overflow-x-auto scrollbar-none">
+              <button
+                type="button"
+                onClick={() => setCollegeActiveTab('overview')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  collegeActiveTab === 'overview'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <FileBarChart className="w-3.5 h-3.5" />
+                Executive Overview
+              </button>
+
               <button
                 type="button"
                 onClick={() => setCollegeActiveTab('groups')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  collegeActiveTab === 'groups' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  collegeActiveTab === 'groups'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
+                <Users className="w-3.5 h-3.5" />
                 Project Groups ({collegeGroups.length})
               </button>
 
               <button
                 type="button"
                 onClick={() => setCollegeActiveTab('students')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  collegeActiveTab === 'students' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  collegeActiveTab === 'students'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
-                Students & Fee Ledger ({collegeStudents.length})
+                <GraduationCap className="w-3.5 h-3.5" />
+                Students & Attendance ({collegeStudents.length})
               </button>
 
               <button
                 type="button"
                 onClick={() => setCollegeActiveTab('departments')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  collegeActiveTab === 'departments' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  collegeActiveTab === 'departments'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
-                Departments & Courses ({collegeDepartments.length})
+                <Building2 className="w-3.5 h-3.5" />
+                Departments ({collegeDepartments.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCollegeActiveTab('staff')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  collegeActiveTab === 'staff'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Faculty Supervisors ({collegeStaffList.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCollegeActiveTab('finance')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  collegeActiveTab === 'finance'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <DollarSign className="w-3.5 h-3.5" />
+                Fee & Revenue Ledger
               </button>
             </div>
 
-            {/* Tab 1 inside Modal */}
+            {/* TAB 1: EXECUTIVE OVERVIEW */}
+            {collegeActiveTab === 'overview' && (
+              <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Attendance Health Audit Card */}
+                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700">
+                          <CalendarCheck2 className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">Lab Attendance & Discipline Audit</h4>
+                          <p className="text-[11px] text-slate-500">Attendance threshold compliance (75% minimum required)</p>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
+                        {collegeMetrics.attendancePercentage}% Overall
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-slate-600">
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span>Total Recorded Lab Sessions</span>
+                        <strong className="text-slate-900">{collegeAttendance.length} Sessions</strong>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span>Validated Present / Late Stamps</span>
+                        <strong className="text-emerald-700">
+                          {collegeAttendance.filter(a => a.status === 'present' || a.status === 'late').length} Sessions
+                        </strong>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span>Excused Leaves & Absences</span>
+                        <strong className="text-slate-800">
+                          {collegeAttendance.filter(a => a.status === 'absent' || a.status === 'leave').length} Records
+                        </strong>
+                      </div>
+                      <div className="flex justify-between py-1">
+                        <span>Students Falling Below 75%</span>
+                        <strong className={lowAttendanceStudents.length > 0 ? 'text-rose-600 font-bold' : 'text-emerald-700'}>
+                          {lowAttendanceStudents.length} Students
+                        </strong>
+                      </div>
+                    </div>
+
+                    {/* Low Attendance Alert Box */}
+                    {lowAttendanceStudents.length > 0 ? (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl space-y-2">
+                        <div className="flex items-center gap-2 text-rose-800 font-bold text-xs">
+                          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                          <span>Attendance Warning Notice Required ({lowAttendanceStudents.length} Students)</span>
+                        </div>
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {lowAttendanceStudents.map(s => {
+                            const att = studentAttendanceMap.get(s.id);
+                            return (
+                              <div key={s.id} className="flex items-center justify-between text-[11px] bg-white/80 px-2 py-1 rounded border border-rose-100">
+                                <span className="font-semibold text-slate-800">{s.full_name} ({s.student_reg_no})</span>
+                                <span className="font-bold text-rose-600">{att?.percentage || 0}% ({att?.present}/{att?.total} Sessions)</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-xs font-semibold">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>100% Attendance Compliance: All students meet the required minimum attendance threshold.</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Financial Collections & Revenue Ledger Card */}
+                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="p-1.5 rounded-lg bg-blue-50 text-blue-700">
+                          <DollarSign className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">Fee Assessment & Realization Audit</h4>
+                          <p className="text-[11px] text-slate-500">Student fee collection status and outstanding dues</p>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-xs font-black bg-blue-100 text-blue-800">
+                        {collegeFinancials.rate}% Realized
+                      </span>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-slate-500 font-semibold">
+                        <span>Realization Progress</span>
+                        <span>{formatCurrencyIndian(collegeFinancials.collected)} / {formatCurrencyIndian(collegeFinancials.assessed)}</span>
+                      </div>
+                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                        <div
+                          className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.max(5, collegeFinancials.rate))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-slate-600">
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span>Total Assessed Fee Commitment</span>
+                        <strong className="text-slate-900">{formatCurrencyIndian(collegeFinancials.assessed)}</strong>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span>Realized Revenue to Date</span>
+                        <strong className="text-emerald-700">{formatCurrencyIndian(collegeFinancials.collected)}</strong>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-slate-100">
+                        <span>Pending Recovery / Dues</span>
+                        <strong className="text-rose-600 font-bold">{formatCurrencyIndian(collegeFinancials.pending)}</strong>
+                      </div>
+                      <div className="flex justify-between py-1">
+                        <span>Paid-in-Full vs Pending Clearance</span>
+                        <strong className="text-slate-900">
+                          {collegeFinancials.fullyPaidCount} Clear &middot; <span className="text-rose-600">{collegeFinancials.pendingCount} Pending</span>
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 rounded-xl text-[11px] text-slate-600 flex items-center justify-between border border-slate-100">
+                      <span>Audit Action:</span>
+                      <button
+                        type="button"
+                        onClick={() => setCollegeActiveTab('finance')}
+                        className="text-blue-700 font-bold hover:underline cursor-pointer"
+                      >
+                        Inspect Pending Accounts &rarr;
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Project Lifecycle & System Architecture Health */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700">
+                        <FolderKanban className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900">Capstone Project Architecture & Lifecycle Velocity</h4>
+                        <p className="text-[11px] text-slate-500">Distribution of cohort groups across engineering lifecycle phases</p>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-xs font-black bg-indigo-100 text-indigo-800">
+                      {collegeMetrics.totalProjects} Active Projects
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                      <span className="text-[10px] text-slate-500 font-bold uppercase">1. Planning</span>
+                      <p className="text-sm font-black text-slate-900 mt-0.5">
+                        {collegeProjects.filter(p => p.lifecycle_phases?.planning).length} / {collegeProjects.length}
+                      </p>
+                      <span className="text-[10px] text-slate-500">Requirements Done</span>
+                    </div>
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                      <span className="text-[10px] text-slate-500 font-bold uppercase">2. Architecture & Design</span>
+                      <p className="text-sm font-black text-slate-900 mt-0.5">
+                        {collegeProjects.filter(p => p.lifecycle_phases?.design).length} / {collegeProjects.length}
+                      </p>
+                      <span className="text-[10px] text-slate-500">UI & Schema Ready</span>
+                    </div>
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                      <span className="text-[10px] text-slate-500 font-bold uppercase">3. Core Development</span>
+                      <p className="text-sm font-black text-slate-900 mt-0.5">
+                        {collegeProjects.filter(p => p.lifecycle_phases?.development).length} / {collegeProjects.length}
+                      </p>
+                      <span className="text-[10px] text-slate-500">Code Implemented</span>
+                    </div>
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                      <span className="text-[10px] text-slate-500 font-bold uppercase">4. Verification & QA</span>
+                      <p className="text-sm font-black text-slate-900 mt-0.5">
+                        {collegeProjects.filter(p => p.lifecycle_phases?.testing).length} / {collegeProjects.length}
+                      </p>
+                      <span className="text-[10px] text-slate-500">Testing & Defense</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: PROJECT GROUPS DIRECTORY */}
             {collegeActiveTab === 'groups' && (
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="overflow-x-auto max-h-80">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-                        <th className="py-2.5 px-3">Group Name</th>
-                        <th className="py-2.5 px-3">Project Title</th>
-                        <th className="py-2.5 px-3">Leader</th>
-                        <th className="py-2.5 px-3">Progress</th>
-                        <th className="py-2.5 px-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {collegeGroups.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-400">
-                            No project groups formed under this college yet.
-                          </td>
+              <div className="space-y-3">
+                {/* Search Bar inside Tab */}
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={collegeModalSearch}
+                      onChange={(e) => setCollegeModalSearch(e.target.value)}
+                      placeholder="Search groups by name, project title, tech stack, or mentor..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  {collegeModalSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCollegeModalSearch('')}
+                      className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                  <div className="overflow-x-auto max-h-96">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50/90 sticky top-0 z-10 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                          <th className="py-2.5 px-3">#</th>
+                          <th className="py-2.5 px-3">Group Name & Code</th>
+                          <th className="py-2.5 px-3">Project Title & Tech Stack</th>
+                          <th className="py-2.5 px-3">Staff Coordinator</th>
+                          <th className="py-2.5 px-3">Leader & Members</th>
+                          <th className="py-2.5 px-3">Lifecycle Phases</th>
+                          <th className="py-2.5 px-3">Progress</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
                         </tr>
-                      ) : (
-                        collegeGroups.map((g) => {
-                          const proj = collegeProjects.find(p => p.group_id === g.id) || g.project;
-                          return (
-                            <tr key={g.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">{g.name}</td>
-                              <td className="py-2.5 px-3 text-slate-700 max-w-[200px] truncate">
-                                {proj?.title || g.project_title || 'N/A'}
-                              </td>
-                              <td className="py-2.5 px-3 text-slate-600">{g.leader?.full_name || 'Assigned'}</td>
-                              <td className="py-2.5 px-3">
-                                <span className="font-bold text-slate-800">{proj?.progress_percentage || 0}%</span>
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <StatusBadge status={g.status || 'active'} />
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {collegeGroups.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="py-8 text-center text-slate-400">
+                              No project groups formed under this college yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          collegeGroups
+                            .filter(g => {
+                              if (!collegeModalSearch.trim()) return true;
+                              const q = collegeModalSearch.toLowerCase();
+                              const proj = collegeProjects.find(p => p.group_id === g.id) || g.project;
+                              return (
+                                g.name.toLowerCase().includes(q) ||
+                                (g.group_code && g.group_code.toLowerCase().includes(q)) ||
+                                (proj?.title && proj.title.toLowerCase().includes(q)) ||
+                                (g.coordinator_name && g.coordinator_name.toLowerCase().includes(q)) ||
+                                (proj?.technologies && proj.technologies.some(t => t.toLowerCase().includes(q)))
+                              );
+                            })
+                            .map((g, idx) => {
+                              const proj = collegeProjects.find(p => p.group_id === g.id) || g.project;
+                              const staffName = g.coordinator_name || g.mentor?.full_name || proj?.mentor?.full_name || 'Staff Coordinator';
+                              const lp = proj?.lifecycle_phases;
+                              const memberCount = (g.member_ids?.length) || collegeStudents.filter(s => s.group_id === g.id).length;
+
+                              return (
+                                <tr key={g.id} className="hover:bg-slate-50/80 transition-colors">
+                                  <td className="py-2.5 px-3 text-slate-400 font-mono">{idx + 1}</td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-slate-900">{g.name}</div>
+                                    <span className="text-[10px] font-mono text-slate-500 font-semibold">{g.group_code || 'GRP'}</span>
+                                  </td>
+                                  <td className="py-2.5 px-3 max-w-[240px]">
+                                    <div className="font-semibold text-slate-900 truncate" title={proj?.title || g.project_title || g.name}>
+                                      {proj?.title || g.project_title || g.name}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      {proj?.technologies && proj.technologies.length > 0 ? (
+                                        proj.technologies.slice(0, 3).map((t, i) => (
+                                          <span key={i} className="text-[9px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-mono">
+                                            {t}
+                                          </span>
+                                        ))
+                                      ) : (
+                                        <span className="text-[9px] text-slate-400">Full-Stack Tech</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className="font-medium text-slate-700">{staffName}</span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-semibold text-slate-900">{g.leader?.full_name || 'Assigned'}</div>
+                                    <span className="text-[10px] text-slate-500">{memberCount} Members</span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="flex items-center gap-1">
+                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.planning ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                        Plan
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.design ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                        Design
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.development ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                        Dev
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.testing ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                        Test
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-12 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                                        <div
+                                          className="bg-blue-600 h-1.5 rounded-full"
+                                          style={{ width: `${proj?.progress_percentage || 0}%` }}
+                                        />
+                                      </div>
+                                      <span className="font-bold text-slate-800 text-[11px]">{proj?.progress_percentage || 0}%</span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <StatusBadge status={g.status || 'active'} />
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadGroupDossier(g)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-[11px] font-bold transition-colors cursor-pointer"
+                                      title="Download Group Dossier PDF"
+                                    >
+                                      <FileDown className="w-3 h-3" />
+                                      PDF
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Tab 2 inside Modal */}
+            {/* TAB 3: STUDENTS & ATTENDANCE LEDGER */}
             {collegeActiveTab === 'students' && (
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="overflow-x-auto max-h-80">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-                        <th className="py-2.5 px-3">Reg No</th>
-                        <th className="py-2.5 px-3">Student Name</th>
-                        <th className="py-2.5 px-3">Course / Dept</th>
-                        <th className="py-2.5 px-3">Group</th>
-                        <th className="py-2.5 px-3">Fee Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {collegeStudents.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-400">
-                            No students enrolled under this college yet.
-                          </td>
+              <div className="space-y-3">
+                {/* Search Bar & Department Filter */}
+                <div className="flex flex-col sm:flex-row items-center gap-2">
+                  <div className="relative flex-1 w-full">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={collegeModalSearch}
+                      onChange={(e) => setCollegeModalSearch(e.target.value)}
+                      placeholder="Search students by name, reg no, phone, group, or role..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <select
+                    value={collegeModalDeptFilter}
+                    onChange={(e) => setCollegeModalDeptFilter(e.target.value)}
+                    className="w-full sm:w-auto px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
+                  >
+                    <option value="ALL">All Departments ({collegeDepartments.length})</option>
+                    {collegeDepartments.map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                  {collegeModalSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCollegeModalSearch('')}
+                      className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                  <div className="overflow-x-auto max-h-96">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50/90 sticky top-0 z-10 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                          <th className="py-2.5 px-3">#</th>
+                          <th className="py-2.5 px-3">Reg No</th>
+                          <th className="py-2.5 px-3">Student Name & Contact</th>
+                          <th className="py-2.5 px-3">Course / Dept</th>
+                          <th className="py-2.5 px-3">Cohort Group</th>
+                          <th className="py-2.5 px-3">Role</th>
+                          <th className="py-2.5 px-3">Lab Attendance</th>
+                          <th className="py-2.5 px-3">Fee Commitment</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Profile</th>
                         </tr>
-                      ) : (
-                        collegeStudents.map((s) => {
-                          const pay = collegePayments.find(p => p.student_id === s.id);
-                          const grp = collegeGroups.find(g => g.id === s.group_id);
-                          return (
-                            <tr key={s.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{s.student_reg_no}</td>
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">{s.full_name}</td>
-                              <td className="py-2.5 px-3 text-slate-600">{s.course?.name || s.department || 'N/A'}</td>
-                              <td className="py-2.5 px-3 font-bold text-blue-700">{grp?.name || 'Unassigned'}</td>
-                              <td className="py-2.5 px-3">
-                                {pay?.status === 'paid' ? (
-                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                                    Paid
-                                  </span>
-                                ) : (
-                                  <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">
-                                    Due: {formatCurrencyIndian(pay?.balance_amount ?? 5000)}
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {collegeStudents.length === 0 ? (
+                          <tr>
+                            <td colSpan={10} className="py-8 text-center text-slate-400">
+                              No students enrolled under this college yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          collegeStudents
+                            .filter(s => {
+                              if (collegeModalDeptFilter !== 'ALL' && s.course_id !== collegeModalDeptFilter && s.department !== collegeModalDeptFilter) return false;
+                              if (!collegeModalSearch.trim()) return true;
+                              const q = collegeModalSearch.toLowerCase();
+                              const grp = collegeGroups.find(g => g.id === s.group_id);
+                              return (
+                                s.full_name.toLowerCase().includes(q) ||
+                                (s.student_reg_no && s.student_reg_no.toLowerCase().includes(q)) ||
+                                (s.phone && s.phone.includes(q)) ||
+                                (s.email && s.email.toLowerCase().includes(q)) ||
+                                (grp?.name && grp.name.toLowerCase().includes(q)) ||
+                                (s.assigned_role && s.assigned_role.toLowerCase().includes(q))
+                              );
+                            })
+                            .map((s, idx) => {
+                              const pay = collegePayments.find(p => p.student_id === s.id);
+                              const grp = collegeGroups.find(g => g.id === s.group_id);
+                              const attStat = studentAttendanceMap.get(s.id);
+                              const attPercent = attStat && attStat.total > 0 ? attStat.percentage : 100;
+                              const isLowAtt = attStat && attStat.total > 0 && attStat.percentage < 75;
+                              const isPaid = pay?.status === 'paid' || pay?.balance_amount === 0;
+
+                              return (
+                                <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                                  <td className="py-2.5 px-3 text-slate-400 font-mono">{idx + 1}</td>
+                                  <td className="py-2.5 px-3 font-mono font-bold text-slate-800">
+                                    {s.student_reg_no || `ST-${idx + 1}`}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-semibold text-slate-900">{s.full_name}</div>
+                                    <div className="text-[10px] text-slate-500 flex items-center gap-2">
+                                      {s.phone && <span>{s.phone}</span>}
+                                      {s.email && <span className="truncate max-w-[120px]">{s.email}</span>}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-600">
+                                    {s.course?.name || s.department || 'BCA'}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-bold text-blue-700">
+                                    {grp?.name || 'Unassigned'}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                      s.assigned_role === 'Leader' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+                                    }`}>
+                                      {s.assigned_role || 'Member'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black ${
+                                      isLowAtt
+                                        ? 'bg-rose-100 text-rose-800'
+                                        : attPercent >= 85
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-800'
+                                    }`}>
+                                      {attPercent}% {isLowAtt && '(!)'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    {isPaid ? (
+                                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                                        PAID IN FULL
+                                      </span>
+                                    ) : (
+                                      <div>
+                                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">
+                                          Due: {formatCurrencyIndian(pay?.balance_amount ?? 5000)}
+                                        </span>
+                                        <div className="text-[9px] text-slate-400 mt-0.5">
+                                          Paid: {formatCurrencyIndian(pay?.paid_amount ?? 0)}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <StatusBadge status={s.status || 'active'} />
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedStudentDossier(s)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold transition-colors cursor-pointer"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      View
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Tab 3 inside Modal */}
+            {/* TAB 4: DEPARTMENTS & DEGREE PROGRAMS */}
             {collegeActiveTab === 'departments' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-96 overflow-y-auto pr-1">
                 {collegeDepartments.length === 0 ? (
-                  <div className="col-span-2 p-8 text-center text-slate-400 text-xs">
-                    No departments configured for this college.
+                  <div className="col-span-3 p-8 text-center text-slate-400 text-xs">
+                    No degree departments registered under this college.
                   </div>
                 ) : (
                   collegeDepartments.map((dept) => {
                     const deptStudents = collegeStudents.filter(s => s.course_id === dept.id || s.department === dept.name);
+                    const deptGroups = collegeGroups.filter(g => g.course_id === dept.id);
+                    const deptProjects = collegeProjects.filter(p => deptGroups.some(g => g.id === p.group_id));
+                    const deptAvgProgress = deptProjects.length > 0
+                      ? Math.round(deptProjects.reduce((acc, p) => acc + (p.progress_percentage || 0), 0) / deptProjects.length)
+                      : 0;
+
                     return (
-                      <div key={dept.id} className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-bold text-slate-900">{dept.name}</h4>
-                          <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-slate-200 font-bold text-slate-600">
-                            {dept.code || 'DEPT'}
+                      <div key={dept.id} className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs space-y-3 hover:border-blue-300 transition-colors">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-black text-slate-900 leading-tight">{dept.name}</h4>
+                            <span className="text-[10px] font-mono text-slate-500 font-semibold">{dept.code || 'DEPT'}</span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                            {deptStudents.length} Students
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                          {deptStudents.length} Students enrolled
-                        </p>
+
+                        <div className="space-y-1.5 text-xs text-slate-600 pt-1 border-t border-slate-100">
+                          <div className="flex justify-between">
+                            <span>Project Cohorts:</span>
+                            <strong className="text-slate-900">{deptGroups.length} Groups</strong>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Mean Department Progress:</span>
+                            <strong className="text-slate-900">{deptAvgProgress}%</strong>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Program Duration:</span>
+                            <span className="text-slate-600">{(dept as any).duration || '3 Years Degree'}</span>
+                          </div>
+                        </div>
+
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-blue-600 h-1.5 rounded-full"
+                            style={{ width: `${deptAvgProgress}%` }}
+                          />
+                        </div>
                       </div>
                     );
                   })
@@ -1558,24 +2204,190 @@ export default function ReportsPage() {
               </div>
             )}
 
-            {/* Modal Bottom Actions */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={handleDownloadCollegePdf}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
-              >
-                <FileDown className="w-4 h-4" />
-                Download Complete College PDF
-              </button>
+            {/* TAB 5: FACULTY SUPERVISORS & MENTORS */}
+            {collegeActiveTab === 'staff' && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                <div className="overflow-x-auto max-h-96">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50/90 sticky top-0 z-10 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                        <th className="py-2.5 px-3">#</th>
+                        <th className="py-2.5 px-3">Faculty / Mentor Name</th>
+                        <th className="py-2.5 px-3">Designation & Role</th>
+                        <th className="py-2.5 px-3">Contact (Email & Phone)</th>
+                        <th className="py-2.5 px-3">Assigned Cohort Groups</th>
+                        <th className="py-2.5 px-3 text-right">Supervised Projects</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {collegeStaffList.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                            No faculty members or project coordinators linked yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        collegeStaffList.map((item, idx) => (
+                          <tr key={item.staff.id || idx} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-2.5 px-3 text-slate-400 font-mono">{idx + 1}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">
+                              {item.staff.full_name}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                                {item.staff.designation || (item.staff.role === 'admin' ? 'Academic Head' : 'Faculty Mentor')}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">
+                              <div className="text-[11px] font-mono text-slate-800">{item.staff.email || '-'}</div>
+                              {item.staff.phone && <div className="text-[10px] text-slate-500">{item.staff.phone}</div>}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex flex-wrap gap-1">
+                                {item.assignedGroups.length > 0 ? (
+                                  item.assignedGroups.map(g => (
+                                    <span key={g.id} className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-semibold border border-blue-100">
+                                      {g.name}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-[10px] text-slate-400">General Supervision</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-slate-900">
+                              {item.assignedProjects.length} Projects
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => setShowCollegeModal(false)}
-                className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                Close
-              </button>
+            {/* TAB 6: FINANCIAL AUDIT & REVENUE LEDGER */}
+            {collegeActiveTab === 'finance' && (
+              <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+                {/* Executive Finance Summary Header */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Total Fee Assessed</span>
+                    <p className="text-sm font-black text-slate-900 mt-0.5">{formatCurrencyIndian(collegeFinancials.assessed)}</p>
+                    <span className="text-[10px] text-slate-500">{collegeStudents.length} Enrolled Students</span>
+                  </div>
+                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                    <span className="text-[10px] text-emerald-700 font-bold uppercase block">Collected Revenue</span>
+                    <p className="text-sm font-black text-emerald-800 mt-0.5">{formatCurrencyIndian(collegeFinancials.collected)}</p>
+                    <span className="text-[10px] text-emerald-600">{collegeFinancials.rate}% Realization</span>
+                  </div>
+                  <div className="p-3 bg-rose-50 rounded-xl border border-rose-200">
+                    <span className="text-[10px] text-rose-700 font-bold uppercase block">Outstanding Balance</span>
+                    <p className="text-sm font-black text-rose-700 mt-0.5">{formatCurrencyIndian(collegeFinancials.pending)}</p>
+                    <span className="text-[10px] text-rose-600">{collegeFinancials.pendingCount} Pending Accounts</span>
+                  </div>
+                  <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-200">
+                    <span className="text-[10px] text-indigo-700 font-bold uppercase block">Clearance Health</span>
+                    <p className="text-sm font-black text-indigo-800 mt-0.5">{collegeFinancials.fullyPaidCount} / {collegeStudents.length}</p>
+                    <span className="text-[10px] text-indigo-600">Students Paid in Full</span>
+                  </div>
+                </div>
+
+                {/* Table of Pending Accounts for Administrative Follow-Up */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                  <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900">Pending Student Accounts Requiring Clearance ({collegeFinancials.pendingStudents.length})</h4>
+                      <p className="text-[10px] text-slate-500">Official ledger list for financial reconciliation and fee notices</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-800">
+                      Total Due: {formatCurrencyIndian(collegeFinancials.pending)}
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto max-h-80">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50/90 sticky top-0 z-10 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                          <th className="py-2 px-3">#</th>
+                          <th className="py-2 px-3">Reg No</th>
+                          <th className="py-2 px-3">Student Name</th>
+                          <th className="py-2 px-3">Phone</th>
+                          <th className="py-2 px-3">Dept / Course</th>
+                          <th className="py-2 px-3">Cohort Group</th>
+                          <th className="py-2 px-3 text-right">Assessed Fee</th>
+                          <th className="py-2 px-3 text-right">Paid to Date</th>
+                          <th className="py-2 px-3 text-right">Balance Due</th>
+                          <th className="py-2 px-3 text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {collegeFinancials.pendingStudents.length === 0 ? (
+                          <tr>
+                            <td colSpan={10} className="py-8 text-center text-emerald-600 font-bold">
+                              No outstanding dues! All student fees have been collected in full.
+                            </td>
+                          </tr>
+                        ) : (
+                          collegeFinancials.pendingStudents.map((s, idx) => {
+                            const pay = collegePayments.find(p => p.student_id === s.id);
+                            const grp = collegeGroups.find(g => g.id === s.group_id);
+                            const paidAmt = pay ? pay.paid_amount : (s.paid_amount || 0);
+                            const totalAmt = pay ? pay.total_fee : (s.total_fee || 5000);
+                            const dueAmt = pay ? pay.balance_amount : Math.max(0, totalAmt - paidAmt);
+
+                            return (
+                              <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                                <td className="py-2 px-3 text-slate-400 font-mono">{idx + 1}</td>
+                                <td className="py-2 px-3 font-mono font-bold text-slate-800">{s.student_reg_no}</td>
+                                <td className="py-2 px-3 font-semibold text-slate-900">{s.full_name}</td>
+                                <td className="py-2 px-3 text-slate-600 font-mono">{s.phone || '-'}</td>
+                                <td className="py-2 px-3 text-slate-600">{s.course?.name || s.department || 'BCA'}</td>
+                                <td className="py-2 px-3 font-bold text-blue-700">{grp?.name || 'Unassigned'}</td>
+                                <td className="py-2 px-3 text-right font-mono">{formatCurrencyIndian(totalAmt)}</td>
+                                <td className="py-2 px-3 text-right font-mono text-emerald-700">{formatCurrencyIndian(paidAmt)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">{formatCurrencyIndian(dueAmt)}</td>
+                                <td className="py-2 px-3 text-center">
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
+                                    PENDING
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Bottom Actions */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-200">
+              <div className="text-xs text-slate-500">
+                Official Institutional Record: <strong className="text-slate-800">{currentCollege.name}</strong> &middot; Generated {formatDateIndian(new Date().toISOString())}
+              </div>
+
+              <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end">
+                <button
+                  type="button"
+                  onClick={handleDownloadCollegePdf}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4" />
+                  Download Complete College PDF
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCollegeModal(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </Modal>
