@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   UserProfile,
   Student,
@@ -658,6 +658,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Freeze state queries
+  const isGroupFrozen = useCallback((groupId?: string): boolean => {
+    if (!groupId) return false;
+    const g = (Array.isArray(groups) ? groups : initialGroups).find(item => item && item.id === groupId);
+    return Boolean(g?.is_frozen || g?.status === 'frozen');
+  }, [groups]);
+
+  const isStudentFrozen = useCallback((studentId?: string): boolean => {
+    if (!studentId) return false;
+    const s = (Array.isArray(students) ? students : initialStudents).find(item => item && item.id === studentId);
+    if (!s) return false;
+    if (s.is_frozen) return true;
+    return isGroupFrozen(s.group_id);
+  }, [students, isGroupFrozen]);
+
   // Sync relation helper
   const enrichedStudents = useMemo(() => {
     const list = Array.isArray(students) ? students : initialStudents;
@@ -861,7 +876,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return { ...p, student, group, is_frozen: isFrozen };
     }).filter(Boolean) as StudentPayment[];
-  }, [payments, students, groups]);
+  }, [payments, students, groups, isStudentFrozen, isGroupFrozen]);
 
   // Helper to determine if a group belongs to the currently logged-in user
   const isUserInChargeOfGroup = (g: Group) => {
@@ -1427,20 +1442,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     logActivity('GROUP_CREATED', 'group', `Formed cohort ${data.name} (${data.group_code}) with ${validMemberIds.length} students`, newGroupId);
-  };
-
-  const isGroupFrozen = (groupId?: string): boolean => {
-    if (!groupId) return false;
-    const g = groups.find(item => item && item.id === groupId);
-    return Boolean(g?.is_frozen || g?.status === 'frozen');
-  };
-
-  const isStudentFrozen = (studentId?: string): boolean => {
-    if (!studentId) return false;
-    const s = students.find(item => item && item.id === studentId);
-    if (!s) return false;
-    if (s.is_frozen) return true;
-    return isGroupFrozen(s.group_id);
   };
 
   const updateGroup = (id: string, updates: Partial<Group>) => {
