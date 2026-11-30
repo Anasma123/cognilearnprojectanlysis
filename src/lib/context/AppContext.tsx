@@ -99,6 +99,9 @@ interface AppContextType {
   createGroup: (group: Omit<Group, 'id' | 'created_at' | 'updated_at'>) => void;
   updateGroup: (id: string, updates: Partial<Group>) => void;
   deleteGroup: (id: string) => void;
+  toggleFreezeGroup: (groupId: string, reason?: string) => void;
+  isGroupFrozen: (groupId?: string) => boolean;
+  isStudentFrozen: (studentId?: string) => boolean;
 
   // Payment Actions
   recordPayment: (payment: {
@@ -669,7 +672,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const college = clgs.find(c => c && c.id === s.college_id);
       const course = crss.find(c => c && c.id === s.course_id);
       const group = validGroupId ? grps.find(g => g && g.id === validGroupId) : undefined;
-      return { ...s, group_id: validGroupId, college, course, group };
+      const isFrozen = Boolean(s.is_frozen || group?.is_frozen || group?.status === 'frozen');
+      return { ...s, group_id: validGroupId, college, course, group, is_frozen: isFrozen };
     }).filter(Boolean) as Student[];
   }, [students, colleges, courses, groups]);
 
@@ -748,6 +752,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const isFrozen = Boolean(p.is_frozen || group?.is_frozen || group?.status === 'frozen');
+      if (isFrozen) {
+        status = 'frozen';
+      }
+
       return {
         ...p,
         title: resolvedTitle,
@@ -758,7 +767,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         group,
         mentor,
         milestones: pMilestones,
-        tasks: pTasks
+        tasks: pTasks,
+        is_frozen: isFrozen
       };
     }).filter(Boolean) as Project[];
   }, [projects, milestones, tasks, groups, mentors, students]);
@@ -778,7 +788,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const leader = studs.find(s => s && s.id === g.group_leader_id);
       const members = studs.filter(s => s && (s.group_id === g.id || (g.member_ids || []).includes(s.id)));
       const project = enrichedProjects.find(p => p && p.group_id === g.id);
-      return { ...g, college, course, mentor, leader, members, project };
+      const isFrozen = Boolean(g.is_frozen || g.status === 'frozen');
+      return { ...g, status: isFrozen ? 'frozen' : g.status, is_frozen: isFrozen, college, course, mentor, leader, members, project };
     }).filter(Boolean) as Group[];
   }, [groups, colleges, courses, mentors, students, enrichedProjects]);
 
@@ -792,7 +803,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const assigned_student = studs.find(s => s && s.id === t.assigned_student_id);
       const project = enrichedProjects.find(p => p && p.id === t.project_id);
       const group = grps.find(g => g && (g.id === t.group_id || g.id === project?.group_id));
-      return { ...t, assigned_student, project, group };
+      const isFrozen = Boolean(group?.is_frozen || group?.status === 'frozen' || assigned_student?.is_frozen);
+      return { ...t, assigned_student, project, group, is_frozen: isFrozen };
     }).filter(Boolean) as Task[];
   }, [tasks, students, enrichedProjects, groups]);
 
@@ -1415,9 +1427,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     logActivity('GROUP_CREATED', 'group', `Formed cohort ${data.name} (${data.group_code}) with ${validMemberIds.length} students`, newGroupId);
   };
 
+  const isGroupFrozen = (groupId?: string): boolean => {
+    if (!groupId) return false;
+    const g = groups.find(item => item && item.id === groupId);
+    return Boolean(g?.is_frozen || g?.status === 'frozen');
+  };
+
+  const isStudentFrozen = (studentId?: string): boolean => {
+    if (!studentId) return false;
+    const s = students.find(item => item && item.id === studentId);
+    if (!s) return false;
+    if (s.is_frozen) return true;
+    return isGroupFrozen(s.group_id);
+  };
+
   const updateGroup = (id: string, updates: Partial<Group>) => {
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
+    const existing = groups.find(g => g.id === id);
+    if ((existing?.is_frozen || existing?.status === 'frozen') && updates.is_frozen === undefined) {
+      alert('This group is currently frozen and locked. Unfreeze the group first to modify any details.');
+      return;
+    }
 
     // Prevent adding students who already belong to another active group
     let sanitizedMemberIds = updates.member_ids;
@@ -1493,8 +1524,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteGroup = (id: string) => {
-    markDeleted(id);
     const target = groups.find(g => g.id === id);
+    if (target?.is_frozen || target?.status === 'frozen') {
+      alert('This group is currently frozen and locked. Unfreeze the group first before deleting.');
+      return;
+    }
+    markDeleted(id);
     setGroups(prev => prev.filter(g => g.id !== id));
     cloudDelete('groups', id);
 
@@ -1537,6 +1572,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
 
     logActivity('GROUP_DELETED', 'group', `Disbanded project group ${target?.name || id} and auto-deleted associated project`, id);
+  };
+
+  const toggleFreezeGroup = (groupId: string, reason?: string) => {
+    lastLocalEditTime.current = Date.now();
+    const now = new Date().toISOString();
+    const targetGroup = groups.find(g => g.id === groupId);
+    if (!targetGroup) return;
+
+    const willBeFrozen = !Boolean(targetGroup.is_frozen || targetGroup.status === 'frozen');
+
+    // 1. Update Group
+    const updatedGroup: Group = {
+      ...targetGroup,
+      is_frozen: willBeFrozen,
+      status: willBeFrozen ? 'frozen' : 'active',
+      frozen_at: willBeFrozen ? now : undefined,
+      frozen_by: willBeFrozen ? (currentUser?.full_name || 'Administrator') : undefined,
+      frozen_reason: willBeFrozen ? (reason || 'Administrative cohort lock') : undefined,
+      updated_at: now
+    };
+
+    setGroups(prev => prev.map(g => (g.id === groupId ? updatedGroup : g)));
+    cloudUpsert('groups', updatedGroup, ['college', 'course', 'mentor', 'leader', 'members', 'project']);
+
+    // 2. Update Associated Project
+    setProjects(prev => prev.map(p => {
+      if (p.group_id !== groupId) return p;
+      const updatedProj: Project = {
+        ...p,
+        is_frozen: willBeFrozen,
+        status: willBeFrozen ? 'frozen' : (p.progress_percentage === 100 ? 'completed' : 'in_progress'),
+        frozen_at: willBeFrozen ? now : undefined,
+        updated_at: now
+      };
+      cloudUpsert('projects', updatedProj, ['group', 'mentor', 'milestones', 'tasks']);
+      return updatedProj;
+    }));
+
+    // 3. Update Member Students
+    const memberIds = new Set(targetGroup.member_ids || []);
+    setStudents(prev => prev.map(s => {
+      const isMember = s.group_id === groupId || memberIds.has(s.id);
+      if (!isMember) return s;
+      const updatedStudent: Student = {
+        ...s,
+        is_frozen: willBeFrozen,
+        updated_at: now
+      };
+      cloudUpsert('students', updatedStudent, ['college', 'course', 'group']);
+      return updatedStudent;
+    }));
+
+    // 4. Log Activity
+    logActivity(
+      willBeFrozen ? 'GROUP_FROZEN' : 'GROUP_UNFROZEN',
+      'group',
+      willBeFrozen
+        ? `Froze group "${targetGroup.name}": All project settings, manage options, tasks, and future attendance are now locked.`
+        : `Unfroze group "${targetGroup.name}": All management, project configurations, and attendance permissions restored.`,
+      groupId
+    );
   };
 
   // Payment Actions
@@ -1778,6 +1874,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Project Actions
   const updateProject = (id: string, updates: Partial<Project>) => {
     lastLocalEditTime.current = Date.now();
+    const existing = projects.find(p => p.id === id);
+    const prjGroup = groups.find(g => g.id === existing?.group_id);
+    if ((existing?.is_frozen || prjGroup?.is_frozen || prjGroup?.status === 'frozen') && updates.is_frozen === undefined) {
+      alert('This project belongs to a frozen group and cannot be modified. Unfreeze the group first.');
+      return;
+    }
     setProjects(prev => prev.map(p => {
       if (p.id !== id) return p;
       const updated = { ...p, ...updates, updated_at: new Date().toISOString() };
@@ -1826,6 +1928,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteProject = (id: string) => {
+    const existing = projects.find(p => p.id === id);
+    const prjGroup = groups.find(g => g.id === existing?.group_id);
+    if (existing?.is_frozen || prjGroup?.is_frozen || prjGroup?.status === 'frozen') {
+      alert('This project belongs to a frozen group and cannot be deleted.');
+      return;
+    }
     markDeleted(id);
     const target = projects.find(p => p.id === id);
     setProjects(prev => prev.filter(p => p.id !== id));
@@ -1874,8 +1982,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const createTask = (data: Omit<Task, 'id' | 'created_at' | 'updated_at'> | Array<Omit<Task, 'id' | 'created_at' | 'updated_at'>>) => {
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
-    const items = Array.isArray(data) ? data : [data];
-    if (items.length === 0) return;
+    const rawItems = Array.isArray(data) ? data : [data];
+    if (rawItems.length === 0) return;
+
+    const items = rawItems.filter(item => !isGroupFrozen(item.group_id) && !isStudentFrozen(item.assigned_student_id));
+    if (items.length === 0 && rawItems.length > 0) {
+      alert('Cannot assign tasks to frozen groups or students. Unfreeze the group first.');
+      return;
+    }
 
     const newTasks: Task[] = items.map((item) => ({
       ...item,
@@ -1897,6 +2011,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateTask = (id: string, updates: Partial<Task>) => {
     lastLocalEditTime.current = Date.now();
+    const existing = tasks.find(t => t.id === id);
+    if (isGroupFrozen(existing?.group_id) || isStudentFrozen(existing?.assigned_student_id)) {
+      alert('This task belongs to a frozen group and cannot be modified.');
+      return;
+    }
     setTasks(prev => prev.map(t => {
       if (t.id !== id) return t;
       const updated = { ...t, ...updates, updated_at: new Date().toISOString() };
@@ -1907,6 +2026,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteTask = (id: string) => {
+    const existing = tasks.find(t => t.id === id);
+    if (isGroupFrozen(existing?.group_id) || isStudentFrozen(existing?.assigned_student_id)) {
+      alert('This task belongs to a frozen group and cannot be deleted.');
+      return;
+    }
     markDeleted(id);
     setTasks(prev => prev.filter(t => t.id !== id));
     cloudDelete('tasks', id);
@@ -1964,7 +2088,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const markAttendanceBatch = (records: Omit<AttendanceRecord, 'id' | 'created_at' | 'updated_at'>[]) => {
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
-    const newRecords: AttendanceRecord[] = records.map(r => ({
+
+    // Students in frozen groups cannot have future/new attendance recorded
+    const eligible = records.filter(r => !isStudentFrozen(r.student_id));
+    if (eligible.length === 0 && records.length > 0) {
+      alert('Selected students belong to a frozen group. Attendance cannot be recorded for frozen groups.');
+      return;
+    }
+
+    const newRecords: AttendanceRecord[] = eligible.map(r => ({
       ...r,
       id: generateUUID(),
       created_at: now,
@@ -1973,16 +2105,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // Prevent duplicate entries for same student, date, and session_type
     setAttendance(prev => {
-      const filtered = prev.filter(p => !records.some(r => r.student_id === p.student_id && r.date === p.date && r.session_type === p.session_type));
+      const filtered = prev.filter(p => !eligible.some(r => r.student_id === p.student_id && r.date === p.date && r.session_type === p.session_type));
       return [...newRecords, ...filtered];
     });
     cloudInsertMany('attendance', newRecords, ['student']);
 
-    logActivity('ATTENDANCE_MARKED', 'attendance', `Marked attendance for ${records.length} students on ${records[0]?.date || 'today'}`);
+    logActivity('ATTENDANCE_MARKED', 'attendance', `Marked attendance for ${newRecords.length} students on ${records[0]?.date || 'today'}`);
   };
 
   const updateAttendance = (id: string, status: AttendanceRecord['status'], remarks?: string) => {
     lastLocalEditTime.current = Date.now();
+    const existing = attendance.find(a => a.id === id);
+    if (existing && isStudentFrozen(existing.student_id)) {
+      alert('This student belongs to a frozen group. Attendance records cannot be modified.');
+      return;
+    }
     setAttendance(prev => prev.map(a => {
       if (a.id !== id) return a;
       const updated = { ...a, status, remarks: remarks || a.remarks, updated_at: new Date().toISOString() };
@@ -1994,6 +2131,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAttendance = (id: string) => {
     lastLocalEditTime.current = Date.now();
+    const existing = attendance.find(a => a.id === id);
+    if (existing && isStudentFrozen(existing.student_id)) {
+      alert('This student belongs to a frozen group. Attendance records cannot be deleted.');
+      return;
+    }
     markDeleted(id);
     setAttendance(prev => prev.filter(a => a.id !== id));
     cloudDelete('attendance', id);
@@ -2185,6 +2327,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createGroup,
         updateGroup,
         deleteGroup,
+        toggleFreezeGroup,
+        isGroupFrozen,
+        isStudentFrozen,
         recordPayment,
         updatePayment,
         deletePayment,

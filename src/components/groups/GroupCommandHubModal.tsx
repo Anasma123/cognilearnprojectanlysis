@@ -28,7 +28,9 @@ import {
   Sparkles,
   ChevronRight,
   ShieldCheck,
-  Receipt
+  Receipt,
+  Snowflake,
+  Lock
 } from 'lucide-react';
 
 interface GroupCommandHubModalProps {
@@ -59,8 +61,11 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
     reviewWeeklyReport,
     markAttendanceBatch,
     recordPayment,
+    isGroupFrozen,
     currentUser
   } = useApp();
+
+  const isFrozen = Boolean(group.is_frozen || isGroupFrozen(group.id));
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('members');
 
@@ -350,6 +355,24 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
           </div>
         </div>
 
+        {/* Frozen Alert Banner */}
+        {isFrozen && (
+          <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900 flex items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <Snowflake className="w-4 h-4 text-cyan-600 shrink-0 animate-spin" style={{ animationDuration: '8s' }} />
+              <div>
+                <p className="font-bold text-cyan-950">Cohort is Locked & Frozen</p>
+                <p className="text-[11px] text-cyan-800 mt-0.5">
+                  All capstone milestones, tasks, and attendance marking are completely locked in read-only mode until unfrozen.
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-cyan-100 text-cyan-800 font-bold text-[10px] border border-cyan-300 shrink-0">
+              ❄️ FROZEN
+            </span>
+          </div>
+        )}
+
         {/* Tab Navigation */}
         <div className="flex items-center gap-1.5 border-b border-slate-200 overflow-x-auto pb-1 text-xs">
           <button
@@ -567,13 +590,24 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
                 </p>
               </div>
 
-              <button
-                onClick={() => setShowAddTaskModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Assign Task
-              </button>
+              {isFrozen ? (
+                <button
+                  disabled
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-xs font-semibold border border-slate-200 cursor-not-allowed"
+                  title="Task assignment locked: Group is frozen"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Assign Task (Locked)
+                </button>
+              ) : (
+                <button
+                  onClick={() => setShowAddTaskModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Assign Task
+                </button>
+              )}
             </div>
 
             <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100 bg-white">
@@ -647,13 +681,24 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
                 </p>
               </div>
 
-              <button
-                onClick={() => setShowAddWeeklyModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Submit Weekly Report
-              </button>
+              {isFrozen ? (
+                <button
+                  disabled
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-xs font-semibold border border-slate-200 cursor-not-allowed"
+                  title="Weekly reports locked: Group is frozen"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Submit Report (Locked)
+                </button>
+              ) : (
+                <button
+                  onClick={() => setShowAddWeeklyModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Submit Weekly Report
+                </button>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -736,13 +781,24 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
               </div>
 
               {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
-                <button
-                  onClick={handleOpenAttendanceModal}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
-                >
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  Mark Today&apos;s Attendance
-                </button>
+                isFrozen ? (
+                  <button
+                    disabled
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-xs font-semibold border border-slate-200 cursor-not-allowed"
+                    title="Attendance locked: Group is frozen"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    Mark Attendance (Locked)
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleOpenAttendanceModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    Mark Today&apos;s Attendance
+                  </button>
+                )
               )}
             </div>
 

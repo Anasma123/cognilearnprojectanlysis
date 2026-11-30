@@ -231,6 +231,8 @@ export function calculateComputedProgress(
 export function getStatusBadgeClass(status?: string): string {
   if (!status) return 'bg-slate-100 text-slate-700 border-slate-200';
   switch (String(status).toLowerCase()) {
+    case 'frozen':
+      return 'bg-cyan-50 text-cyan-800 border-cyan-300 font-bold';
     case 'completed':
     case 'approved':
     case 'present':

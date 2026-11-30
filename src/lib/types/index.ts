@@ -123,6 +123,7 @@ export interface Student {
   total_fee?: number;
   paid_amount?: number;
   payment_status?: PaymentStatus;
+  is_frozen?: boolean;
   created_at: string;
   updated_at: string;
   // Join extensions
@@ -131,7 +132,7 @@ export interface Student {
   group?: Group;
 }
 
-export type GroupStatus = 'active' | 'completed' | 'on_hold';
+export type GroupStatus = 'active' | 'completed' | 'on_hold' | 'frozen';
 
 export interface Group {
   id: string;
@@ -149,6 +150,10 @@ export interface Group {
   start_date: string;
   expected_completion_date: string;
   status: GroupStatus;
+  is_frozen?: boolean;
+  frozen_at?: string;
+  frozen_by?: string;
+  frozen_reason?: string;
   created_at: string;
   updated_at: string;
   // Relations
@@ -169,7 +174,7 @@ export interface GroupMember {
   student?: Student;
 }
 
-export type ProjectStatus = 'planning' | 'design' | 'development' | 'testing' | 'completed' | 'not_started' | 'in_progress' | 'under_review' | 'on_hold';
+export type ProjectStatus = 'planning' | 'design' | 'development' | 'testing' | 'completed' | 'not_started' | 'in_progress' | 'under_review' | 'on_hold' | 'frozen';
 
 export interface ProjectLifecyclePhases {
   planning: boolean;
@@ -204,6 +209,8 @@ export interface Project {
   start_date: string;
   expected_completion_date: string;
   status: ProjectStatus;
+  is_frozen?: boolean;
+  frozen_at?: string;
   manual_progress_override: boolean;
   progress_percentage: number;
   repository_url?: string;
@@ -256,6 +263,7 @@ export interface Task {
   status: TaskStatus;
   completion_notes?: string;
   attachments?: string[];
+  is_frozen?: boolean;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -310,6 +318,7 @@ export interface AttendanceRecord {
   session_type: AttendanceSession;
   remarks?: string;
   marked_by?: string;
+  is_frozen?: boolean;
   created_at: string;
   updated_at: string;
   student?: Student;

@@ -21,7 +21,9 @@ import {
   CheckCircle2,
   Edit,
   Trash2,
-  ArrowRight
+  ArrowRight,
+  Snowflake,
+  Lock
 } from 'lucide-react';
 
 const KANBAN_COLUMNS: { id: TaskStatus; label: string; color: string }[] = [
@@ -34,7 +36,7 @@ const KANBAN_COLUMNS: { id: TaskStatus; label: string; color: string }[] = [
 ];
 
 export default function TasksPage() {
-  const { tasks, projects, groups, students, updateTask, deleteTask, currentUser } = useApp();
+  const { tasks, projects, groups, students, updateTask, deleteTask, isGroupFrozen, isStudentFrozen, currentUser } = useApp();
 
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchTerm, setSearchTerm] = useState('');
@@ -74,6 +76,10 @@ export default function TasksPage() {
   }, [enrichedTasks, searchTerm, selectedGroup, selectedProject, selectedPriority, selectedAssignee]);
 
   const handleQuickStatusAdvance = (task: Task) => {
+    if (task.is_frozen || isGroupFrozen(task.group_id) || isStudentFrozen(task.assigned_student_id)) {
+      alert('This task belongs to a frozen cohort or student. It is locked in read-only mode.');
+      return;
+    }
     const sequence: Record<TaskStatus, TaskStatus> = {
       todo: 'in_progress',
       in_progress: 'under_review',
@@ -236,39 +242,55 @@ export default function TasksPage() {
 
                 {/* Cards Container */}
                 <div className="space-y-3 flex-1 overflow-y-auto">
-                  {columnTasks.map((task) => (
+                  {columnTasks.map((task) => {
+                    const isTaskFrozen = Boolean(task.is_frozen || isGroupFrozen(task.group_id) || isStudentFrozen(task.assigned_student_id));
+
+                    return (
                     <div
                       key={task.id}
-                      className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs hover:shadow-md transition-all group"
+                      className={`bg-white p-3.5 rounded-xl border ${
+                        isTaskFrozen ? 'border-cyan-200 ring-1 ring-cyan-200/50 bg-cyan-50/10' : 'border-slate-200'
+                      } shadow-xs hover:shadow-md transition-all group`}
                     >
                       <div className="flex items-center justify-between gap-1 mb-2">
-                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                          task.priority === 'critical' ? 'bg-rose-100 text-rose-800' :
-                          task.priority === 'high' ? 'bg-amber-100 text-amber-800' :
-                          'bg-slate-100 text-slate-700'
-                        }`}>
-                          {task.priority}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                            task.priority === 'critical' ? 'bg-rose-100 text-rose-800' :
+                            task.priority === 'high' ? 'bg-amber-100 text-amber-800' :
+                            'bg-slate-100 text-slate-700'
+                          }`}>
+                            {task.priority}
+                          </span>
+                          {isTaskFrozen && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 flex items-center gap-1">
+                              <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                              FROZEN
+                            </span>
+                          )}
+                        </div>
+
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => { setTaskToEdit(task); setShowAddModal(true); }}
-                            title="Edit Task"
+                            title={isTaskFrozen ? "View Task (Locked)" : "Edit Task"}
                             className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-700"
                           >
-                            <Edit className="w-3 h-3" />
+                            {isTaskFrozen ? <Lock className="w-3 h-3 text-cyan-600" /> : <Edit className="w-3 h-3" />}
                           </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (window.confirm(`Are you sure you want to delete "${task.title}"?`)) {
-                                deleteTask(task.id);
-                              }
-                            }}
-                            title="Delete Task"
-                            className="p-1 hover:bg-rose-50 rounded text-slate-400 hover:text-rose-600 transition-colors"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          {!isTaskFrozen && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (window.confirm(`Are you sure you want to delete "${task.title}"?`)) {
+                                  deleteTask(task.id);
+                                }
+                              }}
+                              title="Delete Task"
+                              className="p-1 hover:bg-rose-50 rounded text-slate-400 hover:text-rose-600 transition-colors"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -300,16 +322,24 @@ export default function TasksPage() {
                         </span>
                       </div>
 
-                      {/* Advance status button */}
-                      <button
-                        onClick={() => handleQuickStatusAdvance(task)}
-                        className="w-full mt-2.5 py-1 px-2 rounded bg-slate-50 hover:bg-blue-50 text-[10px] font-semibold text-slate-600 hover:text-blue-700 border border-slate-200 transition-colors flex items-center justify-center gap-1"
-                      >
-                        <span>Move Next Status</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
+                      {/* Advance status button or frozen indicator */}
+                      {isTaskFrozen ? (
+                        <div className="w-full mt-2.5 py-1 px-2 rounded bg-cyan-50/80 text-[10px] font-semibold text-cyan-800 border border-cyan-200 flex items-center justify-center gap-1">
+                          <Lock className="w-3 h-3 text-cyan-600" />
+                          <span>Task Locked (Cohort Frozen)</span>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleQuickStatusAdvance(task)}
+                          className="w-full mt-2.5 py-1 px-2 rounded bg-slate-50 hover:bg-blue-50 text-[10px] font-semibold text-slate-600 hover:text-blue-700 border border-slate-200 transition-colors flex items-center justify-center gap-1"
+                        >
+                          <span>Move Next Status</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
-                  ))}
+                  );
+                })}
 
                   {columnTasks.length === 0 && (
                     <div className="h-28 flex items-center justify-center border-2 border-dashed border-slate-200 rounded-xl text-[11px] text-slate-400 font-medium">
@@ -345,10 +375,26 @@ export default function TasksPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredTasks.map((task) => (
-                    <tr key={task.id} className="hover:bg-slate-50/70 transition-colors">
+                  filteredTasks.map((task) => {
+                    const isTaskFrozen = Boolean(task.is_frozen || isGroupFrozen(task.group_id) || isStudentFrozen(task.assigned_student_id));
+
+                    return (
+                    <tr
+                      key={task.id}
+                      className={`hover:bg-slate-50/70 transition-colors ${
+                        isTaskFrozen ? 'bg-cyan-50/20' : ''
+                      }`}
+                    >
                       <td className="py-3 px-4">
-                        <p className="font-bold text-slate-900">{task.title}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-slate-900">{task.title}</p>
+                          {isTaskFrozen && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 flex items-center gap-0.5">
+                              <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                              FROZEN
+                            </span>
+                          )}
+                        </div>
                         {task.description && (
                           <p className="text-[11px] text-slate-500 line-clamp-1">{task.description}</p>
                         )}
@@ -389,35 +435,44 @@ export default function TasksPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <button
-                            onClick={() => handleQuickStatusAdvance(task)}
-                            title="Advance State"
-                            className="p-1.5 rounded-md hover:bg-blue-50 text-blue-600"
-                          >
-                            <ArrowRight className="w-4 h-4" />
-                          </button>
+                          {isTaskFrozen ? (
+                            <span title="Task Locked: Group is frozen" className="p-1.5 text-cyan-600">
+                              <Lock className="w-4 h-4" />
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => handleQuickStatusAdvance(task)}
+                              title="Advance State"
+                              className="p-1.5 rounded-md hover:bg-blue-50 text-blue-600"
+                            >
+                              <ArrowRight className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             onClick={() => { setTaskToEdit(task); setShowAddModal(true); }}
-                            title="Edit Task"
+                            title={isTaskFrozen ? "View Task (Locked)" : "Edit Task"}
                             className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
-                          <button
-                            onClick={() => {
-                              if (window.confirm(`Are you sure you want to delete "${task.title}"?`)) {
-                                deleteTask(task.id);
-                              }
-                            }}
-                            title="Delete Task"
-                            className="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isTaskFrozen && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Are you sure you want to delete "${task.title}"?`)) {
+                                  deleteTask(task.id);
+                                }
+                              }}
+                              title="Delete Task"
+                              className="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

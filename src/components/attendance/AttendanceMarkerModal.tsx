@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
 import { useApp } from '@/lib/context/AppContext';
 import { AttendanceStatus, AttendanceSession, Student } from '@/lib/types';
-import { Check, Clock, X, AlertCircle, Search, Users, Filter, CheckCircle2, XCircle } from 'lucide-react';
+import { Check, Clock, X, AlertCircle, Search, Users, Filter, CheckCircle2, XCircle, Snowflake, Lock } from 'lucide-react';
 
 interface AttendanceMarkerModalProps {
   isOpen: boolean;
@@ -12,7 +12,7 @@ interface AttendanceMarkerModalProps {
 }
 
 export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModalProps) {
-  const { groups, students, colleges, attendance, markAttendanceBatch, currentUser } = useApp();
+  const { groups, students, colleges, attendance, markAttendanceBatch, isGroupFrozen, isStudentFrozen, currentUser } = useApp();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string>('ALL');
   const [selectedCollegeId, setSelectedCollegeId] = useState<string>('ALL');
@@ -87,6 +87,8 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
     setStudentStates(prev => {
       const updated = { ...prev };
       filteredStudents.forEach(s => {
+        const isFrozen = isStudentFrozen(s.id) || (s.group_id && isGroupFrozen(s.group_id));
+        if (isFrozen) return; // Do not modify students in frozen cohorts
         updated[s.id] = {
           ...(updated[s.id] || { remarks: '' }),
           status
@@ -119,7 +121,16 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
       return;
     }
 
-    const records = filteredStudents.map(s => ({
+    const activeStudentsToRecord = filteredStudents.filter(
+      s => !(isStudentFrozen(s.id) || (s.group_id && isGroupFrozen(s.group_id)))
+    );
+
+    if (activeStudentsToRecord.length === 0) {
+      alert('All selected students belong to frozen cohorts. Attendance cannot be recorded for frozen groups.');
+      return;
+    }
+
+    const records = activeStudentsToRecord.map(s => ({
       student_id: s.id,
       group_id: s.group_id || undefined,
       date: selectedDate,
@@ -169,9 +180,10 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
               <option value="ALL">All Students ({students.length} Total)</option>
               {groups.map((g) => {
                 const count = students.filter(s => s && s.group_id === g.id).length;
+                const frozen = isGroupFrozen(g.id);
                 return (
                   <option key={g.id} value={g.id}>
-                    {g.name} • {count} Students
+                    {g.name} • {count} Students {frozen ? '(❄️ Frozen - Locked)' : ''}
                   </option>
                 );
               })}
@@ -243,11 +255,14 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
             filteredStudents.map((student) => {
               const current = studentStates[student.id] || { status: 'present', remarks: '' };
               const group = groups.find(g => g && g.id === student.group_id);
+              const isFrozen = Boolean(isStudentFrozen(student.id) || (student.group_id && isGroupFrozen(student.group_id)));
 
               return (
                 <div
                   key={student.id}
-                  className="p-3 hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
+                  className={`p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                    isFrozen ? 'bg-cyan-50/30 hover:bg-cyan-50/50' : 'hover:bg-slate-50'
+                  }`}
                 >
                   {/* Student Details */}
                   <div className="flex items-center gap-3 min-w-0 sm:w-1/3">
@@ -262,6 +277,12 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
                         <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded shrink-0">
                           ID: {student.student_reg_no}
                         </span>
+                        {isFrozen && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 text-[10px] font-bold border border-cyan-300">
+                            <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                            Frozen
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500 truncate">
                         {group ? (
@@ -279,54 +300,66 @@ export function AttendanceMarkerModal({ isOpen, onClose }: AttendanceMarkerModal
 
                   {/* Status Toggle Buttons */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(student.id, 'present')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
-                        current.status === 'present'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      Present
-                    </button>
+                    {isFrozen ? (
+                      <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-100/70 border border-cyan-300 text-cyan-900 text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5 text-cyan-700" />
+                        <span>Cohort Frozen (Attendance Locked)</span>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(student.id, 'present')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                            current.status === 'present'
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Present
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(student.id, 'absent')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
-                        current.status === 'absent'
-                          ? 'bg-rose-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      Absent
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(student.id, 'absent')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                            current.status === 'absent'
+                              ? 'bg-rose-600 text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Absent
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(student.id, 'leave')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
-                        current.status === 'leave'
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      <AlertCircle className="w-3.5 h-3.5" />
-                      Leave
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(student.id, 'leave')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                            current.status === 'leave'
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          Leave
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   {/* Individual Remark input */}
                   <div className="sm:w-44">
                     <input
                       type="text"
-                      placeholder="Remarks (e.g. Bus delay)"
+                      disabled={isFrozen}
+                      placeholder={isFrozen ? 'Locked (Frozen Cohort)' : 'Remarks (e.g. Bus delay)'}
                       value={current.remarks}
                       onChange={(e) => handleRemarksChange(student.id, e.target.value)}
-                      className="w-full px-2 py-1 border border-slate-200 rounded text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
+                      className={`w-full px-2 py-1 border border-slate-200 rounded text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                        isFrozen ? 'bg-slate-100 cursor-not-allowed' : 'bg-white'
+                      }`}
                     />
                   </div>
                 </div>

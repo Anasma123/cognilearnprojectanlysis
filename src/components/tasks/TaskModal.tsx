@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
 import { Task, TaskPriority, TaskStatus } from '@/lib/types';
 import { useApp } from '@/lib/context/AppContext';
-import { Users, User, CheckCircle2, Trash2 } from 'lucide-react';
+import { Users, User, CheckCircle2, Trash2, Snowflake, Lock } from 'lucide-react';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -13,7 +13,11 @@ interface TaskModalProps {
 }
 
 export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
-  const { projects, groups, students, createTask, updateTask, deleteTask } = useApp();
+  const { projects, groups, students, createTask, updateTask, deleteTask, isGroupFrozen, isStudentFrozen } = useApp();
+
+  const isTaskFrozen = Boolean(
+    taskToEdit && (taskToEdit.is_frozen || isGroupFrozen(taskToEdit.group_id) || isStudentFrozen(taskToEdit.assigned_student_id))
+  );
 
   const [targetMode, setTargetMode] = useState<'single' | 'all_groups'>('single');
 
@@ -81,6 +85,10 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
     }
 
     if (taskToEdit) {
+      if (isTaskFrozen) {
+        alert('This task belongs to a frozen group or student and cannot be edited.');
+        return;
+      }
       updateTask(taskToEdit.id, {
         ...formData,
         assigned_student_id: formData.assigned_student_id || undefined
@@ -89,14 +97,15 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
       return;
     }
 
-    // Bulk Assignment to ALL Groups
+    // Bulk Assignment to ALL Groups (skip frozen groups!)
     if (targetMode === 'all_groups') {
-      if (groups.length === 0) {
-        alert('No active groups found to assign tasks to.');
+      const activeGroups = groups.filter(g => !isGroupFrozen(g.id));
+      if (activeGroups.length === 0) {
+        alert('All groups are currently frozen. No tasks can be assigned to frozen cohorts.');
         return;
       }
 
-      const tasksToCreate = groups.map(g => {
+      const tasksToCreate = activeGroups.map(g => {
         const prj = projects.find(p => p.group_id === g.id);
         return {
           title: formData.title,
@@ -118,6 +127,15 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
     }
 
     // Single Group Task Assignment
+    if (formData.group_id && isGroupFrozen(formData.group_id)) {
+      alert('The selected group is frozen. Tasks cannot be assigned to frozen cohorts.');
+      return;
+    }
+    if (formData.assigned_student_id && isStudentFrozen(formData.assigned_student_id)) {
+      alert('The selected student belongs to a frozen group. Tasks cannot be assigned to frozen students.');
+      return;
+    }
+
     const prj = projects.find(p => p.group_id === formData.group_id) || projects.find(p => p.id === formData.project_id) || projects[0];
     createTask({
       title: formData.title,
@@ -143,7 +161,20 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
       maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Assignment Scope Selector (Only for new tasks) */}
+        {isTaskFrozen && (
+          <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900 flex items-start gap-2.5 shadow-xs">
+            <Snowflake className="w-4 h-4 text-cyan-600 shrink-0 mt-0.5 animate-spin" style={{ animationDuration: '8s' }} />
+            <div>
+              <p className="font-bold text-cyan-950">This Task is Frozen & Read-Only</p>
+              <p className="text-[11px] text-cyan-800 mt-0.5">
+                This deliverable belongs to a frozen cohort or student. Task details, assignees, deadlines, and completion status cannot be changed until the cohort is unfrozen in the Groups portal.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <fieldset disabled={isTaskFrozen} className="space-y-4">
+          {/* Assignment Scope Selector (Only for new tasks) */}
         {!taskToEdit && (
           <div className="p-1 bg-slate-100 rounded-xl flex gap-1">
             <button
@@ -240,11 +271,14 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
                 {groups.length === 0 ? (
                   <option value="">-- No Groups Available --</option>
                 ) : (
-                  groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))
+                  groups.map((g) => {
+                    const frozen = isGroupFrozen(g.id);
+                    return (
+                      <option key={g.id} value={g.id} disabled={frozen} className={frozen ? 'text-slate-400 bg-slate-100' : ''}>
+                        {g.name} {frozen ? '(❄️ Frozen Cohort - Locked)' : ''}
+                      </option>
+                    );
+                  })
                 )}
               </select>
               {groups.length === 0 && (
@@ -269,11 +303,14 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
               >
                 <option value="">👥 Entire Group Task (No Specific Student)</option>
-                {groupStudents.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    👤 {s.full_name} ({s.assigned_role || 'Team Member'})
-                  </option>
-                ))}
+                {groupStudents.map((s) => {
+                  const frozen = Boolean(isStudentFrozen(s.id) || (s.group_id && isGroupFrozen(s.group_id)));
+                  return (
+                    <option key={s.id} value={s.id} disabled={frozen} className={frozen ? 'text-slate-400 bg-slate-100' : ''}>
+                      👤 {s.full_name} ({s.assigned_role || 'Team Member'}) {frozen ? '(❄️ Frozen)' : ''}
+                    </option>
+                  );
+                })}
               </select>
               <p className="text-[10px] text-slate-400 mt-1">
                 Leave unassigned to make it a shared group responsibility.
@@ -356,10 +393,11 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
             placeholder="e.g. Uploaded final SRS PDF or Git pull request"
           />
         </div>
+        </fieldset>
 
         <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100">
           <div>
-            {taskToEdit && (
+            {taskToEdit && !isTaskFrozen && (
               <button
                 type="button"
                 onClick={() => {
@@ -375,6 +413,12 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
                 <span>Delete Task</span>
               </button>
             )}
+            {taskToEdit && isTaskFrozen && (
+              <span className="text-xs text-cyan-800 font-semibold flex items-center gap-1">
+                <Lock className="w-3.5 h-3.5 text-cyan-600" />
+                Task Locked (Cohort Frozen)
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -383,16 +427,23 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
               onClick={onClose}
               className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors"
             >
-              Cancel
+              {isTaskFrozen ? 'Close' : 'Cancel'}
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+              disabled={isTaskFrozen}
+              className={`px-5 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors ${
+                isTaskFrozen
+                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+              }`}
             >
-              {taskToEdit
+              {isTaskFrozen
+                ? 'Task Frozen (Locked)'
+                : taskToEdit
                 ? 'Save Changes'
                 : targetMode === 'all_groups'
-                ? `Create Task for All ${groups.length} Groups`
+                ? `Create Task for All Active Groups`
                 : 'Create Group Task'}
             </button>
           </div>

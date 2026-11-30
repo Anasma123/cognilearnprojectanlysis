@@ -22,21 +22,35 @@ import {
   Calendar,
   Sparkles,
   ExternalLink,
-  ChevronRight
+  ChevronRight,
+  Snowflake,
+  Lock,
+  Unlock,
+  ShieldAlert
 } from 'lucide-react';
 
 export default function GroupsPage() {
-  const { groups, projects, weeklyReports, colleges, deleteGroup, currentUser } = useApp();
+  const { groups, projects, weeklyReports, colleges, deleteGroup, toggleFreezeGroup, isGroupFrozen, currentUser } = useApp();
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [groupToEdit, setGroupToEdit] = useState<Group | null>(null);
   const [viewingGroup, setViewingGroup] = useState<Group | null>(null);
   const [groupToDelete, setGroupToDelete] = useState<Group | null>(null);
+  const [groupToFreeze, setGroupToFreeze] = useState<{ group: Group; action: 'freeze' | 'unfreeze' } | null>(null);
+  const [freezeReason, setFreezeReason] = useState('');
 
   const handleDeleteConfirm = () => {
     if (groupToDelete) {
       deleteGroup(groupToDelete.id);
       setGroupToDelete(null);
+    }
+  };
+
+  const handleFreezeConfirm = () => {
+    if (groupToFreeze) {
+      toggleFreezeGroup(groupToFreeze.group.id, freezeReason.trim() || undefined);
+      setGroupToFreeze(null);
+      setFreezeReason('');
     }
   };
 
@@ -89,25 +103,56 @@ export default function GroupsPage() {
           {groups.map((group) => {
           const project = projects.find(p => p.group_id === group.id);
           const groupWeekly = weeklyReports.filter(w => w.group_id === group.id);
+          const isFrozen = Boolean(group.is_frozen || isGroupFrozen(group.id));
 
           return (
             <div
               key={group.id}
-              className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group"
+              className={`bg-white rounded-2xl border ${
+                isFrozen
+                  ? 'border-cyan-300 ring-2 ring-cyan-200/60 shadow-sm bg-gradient-to-b from-cyan-50/20 via-white to-white'
+                  : 'border-slate-200 shadow-xs hover:shadow-md'
+              } transition-all flex flex-col justify-between overflow-hidden group`}
             >
               <div className="p-5">
                 {/* Top Badge & Status */}
-                <div className="flex items-center justify-end mb-3">
-                  <StatusBadge status={group.status} />
+                <div className="flex items-center justify-between mb-3">
+                  {isFrozen ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-50 text-cyan-800 text-[11px] font-black border border-cyan-300 shadow-xs">
+                      <Snowflake className="w-3 h-3 text-cyan-600 animate-spin" style={{ animationDuration: '6s' }} />
+                      FROZEN COHORT
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-slate-400">Cohort Active</span>
+                  )}
+                  <StatusBadge status={isFrozen ? 'frozen' : group.status} />
                 </div>
 
                 {/* Group Name & Project Title */}
-                <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                  {group.name}
-                </h3>
-                <p className="text-xs font-medium text-slate-600 mt-1 line-clamp-2">
-                  {group.project_title || project?.title || 'No Project Assigned'}
-                </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
+                      {group.name}
+                      {isFrozen && (
+                        <span title="Group and assets are locked">
+                          <Lock className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                        </span>
+                      )}
+                    </h3>
+                    <p className="text-xs font-medium text-slate-600 mt-1 line-clamp-2">
+                      {group.project_title || project?.title || 'No Project Assigned'}
+                    </p>
+                  </div>
+                </div>
+
+                {isFrozen && (
+                  <div className="mt-3 p-2 bg-cyan-50/80 rounded-xl border border-cyan-200/80 text-[11px] text-cyan-900 flex items-center gap-2">
+                    <Snowflake className="w-4 h-4 text-cyan-600 shrink-0" />
+                    <span className="font-medium">
+                      All project assets, tasks, and future attendance are locked.
+                    </span>
+                  </div>
+                )}
 
                 {/* Meta details */}
                 <div className="mt-4 pt-4 border-t border-slate-100 space-y-2 text-xs">
@@ -165,22 +210,67 @@ export default function GroupsPage() {
                   >
                     <FileDown className="w-4 h-4" />
                   </button>
+
                   {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
                     <>
+                      {/* Freeze / Unfreeze Toggle Button */}
                       <button
-                        onClick={() => { setGroupToEdit(group); setShowAddModal(true); }}
-                        title="Edit Group"
-                        className="p-1.5 rounded-md hover:bg-slate-200 text-slate-600"
+                        onClick={() => {
+                          setGroupToFreeze({
+                            group,
+                            action: isFrozen ? 'unfreeze' : 'freeze'
+                          });
+                          setFreezeReason(group.frozen_reason || '');
+                        }}
+                        title={isFrozen ? 'Unfreeze Group & Unlock Assets' : 'Freeze Group & Lock Assets'}
+                        className={`p-1.5 rounded-md transition-colors ${
+                          isFrozen
+                            ? 'bg-cyan-100 hover:bg-cyan-200 text-cyan-800 border border-cyan-300'
+                            : 'hover:bg-cyan-50 text-slate-500 hover:text-cyan-700'
+                        }`}
                       >
-                        <Edit className="w-4 h-4" />
+                        {isFrozen ? (
+                          <Unlock className="w-4 h-4 text-cyan-700" />
+                        ) : (
+                          <Snowflake className="w-4 h-4 text-slate-500 hover:text-cyan-600" />
+                        )}
                       </button>
-                      <button
-                        onClick={() => setGroupToDelete(group)}
-                        title="Delete Group"
-                        className="p-1.5 rounded-md hover:bg-rose-100 text-rose-600"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
+                      {isFrozen ? (
+                        <>
+                          <button
+                            disabled
+                            title="Group is frozen. Unfreeze to edit group details."
+                            className="p-1.5 rounded-md bg-slate-100 text-slate-300 cursor-not-allowed"
+                          >
+                            <Lock className="w-4 h-4" />
+                          </button>
+                          <button
+                            disabled
+                            title="Group is frozen. Unfreeze to delete group."
+                            className="p-1.5 rounded-md bg-slate-100 text-slate-300 cursor-not-allowed"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => { setGroupToEdit(group); setShowAddModal(true); }}
+                            title="Edit Group"
+                            className="p-1.5 rounded-md hover:bg-slate-200 text-slate-600"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setGroupToDelete(group)}
+                            title="Delete Group"
+                            className="p-1.5 rounded-md hover:bg-rose-100 text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -232,6 +322,95 @@ export default function GroupsPage() {
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shadow-sm"
               >
                 Delete Group
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Freeze / Unfreeze Group Modal */}
+      {groupToFreeze && (
+        <Modal
+          isOpen={true}
+          onClose={() => setGroupToFreeze(null)}
+          title={groupToFreeze.action === 'freeze' ? 'Freeze Group & Capstone Assets' : 'Unfreeze Group & Academic Assets'}
+          subtitle={`Target Cohort: ${groupToFreeze.group.name}`}
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            {groupToFreeze.action === 'freeze' ? (
+              <div className="space-y-3">
+                <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900 space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-cyan-950">
+                    <Snowflake className="w-4 h-4 text-cyan-700" />
+                    Complete Cohort Freeze Protection
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-cyan-800">
+                    When this group is frozen:
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-[11px] text-cyan-800">
+                    <li>The group information, members, and settings cannot be edited or deleted.</li>
+                    <li>The capstone project and all its lifecycle phases/milestones become strictly read-only.</li>
+                    <li>No new sprint tasks can be assigned to this group or its members.</li>
+                    <li>Past attendance records remain safely preserved, but new or future attendance cannot be marked or modified.</li>
+                  </ul>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Freeze Reason (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={freezeReason}
+                    onChange={(e) => setFreezeReason(e.target.value)}
+                    placeholder="e.g. Semester project submission completed / Evaluation locked"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-cyan-500 bg-white"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 space-y-1.5">
+                  <div className="flex items-center gap-2 font-bold text-emerald-950">
+                    <Unlock className="w-4 h-4 text-emerald-700" />
+                    Unfreeze Cohort & Unlock Modifications
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-emerald-800">
+                    Are you sure you want to unfreeze <strong className="text-emerald-950">{groupToFreeze.group.name}</strong>? This will re-enable project management, task assignments, and attendance marking for this group and its students.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setGroupToFreeze(null)}
+                className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleFreezeConfirm}
+                className={`px-4 py-2 rounded-lg text-xs font-bold text-white shadow-sm transition-colors flex items-center gap-1.5 ${
+                  groupToFreeze.action === 'freeze'
+                    ? 'bg-cyan-600 hover:bg-cyan-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {groupToFreeze.action === 'freeze' ? (
+                  <>
+                    <Snowflake className="w-3.5 h-3.5" />
+                    Confirm Freeze Group
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-3.5 h-3.5" />
+                    Confirm Unfreeze Group
+                  </>
+                )}
               </button>
             </div>
           </div>

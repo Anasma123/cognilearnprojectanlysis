@@ -23,11 +23,21 @@ import {
   ChevronRight,
   List,
   LayoutGrid,
-  Info
+  Info,
+  Snowflake,
+  Lock
 } from 'lucide-react';
 
 export default function AttendancePage() {
-  const { attendance, students, groups, colleges, updateAttendance, deleteAttendance, markAttendanceBatch, currentUser } = useApp();
+  const { attendance, students, groups, colleges, updateAttendance, deleteAttendance, markAttendanceBatch, isGroupFrozen, isStudentFrozen, currentUser } = useApp();
+
+  const getYesterdayStr = () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d.toISOString().split('T')[0];
+  };
+
+  const getTodayStr = () => new Date().toISOString().split('T')[0];
 
   // View Mode: 'monthly' (Register Matrix) or 'records' (Detailed Record Logs)
   const [viewMode, setViewMode] = useState<'monthly' | 'records'>('monthly');
@@ -225,6 +235,10 @@ export default function AttendancePage() {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (recordToEdit) {
+      if (isStudentFrozen(recordToEdit.student_id) || (recordToEdit.group_id && isGroupFrozen(recordToEdit.group_id))) {
+        alert('This student belongs to a frozen cohort. Attendance cannot be modified while frozen.');
+        return;
+      }
       updateAttendance(recordToEdit.id, editStatus, editRemarks);
       setRecordToEdit(null);
     }
@@ -566,6 +580,97 @@ export default function AttendancePage() {
             </div>
           )}
         </div>
+
+        {/* Quick Date Telemetry Filter Bar */}
+        <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mr-1">
+              <Calendar className="w-3.5 h-3.5 text-blue-600" />
+              Date Filter:
+            </span>
+
+            {/* Quick Button: Yesterday */}
+            <button
+              type="button"
+              onClick={() => {
+                const y = getYesterdayStr();
+                setSelectedDate(y);
+                setViewMode('records');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs ${
+                selectedDate === getYesterdayStr()
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+              }`}
+              title={`View attendance only for yesterday (${formatDateIndian(getYesterdayStr())})`}
+            >
+              <span>Yesterday</span>
+              <span className={`text-[10px] font-normal px-1 py-0.2 rounded ${
+                selectedDate === getYesterdayStr() ? 'bg-blue-500/40 text-blue-100' : 'bg-slate-200/70 text-slate-600'
+              }`}>
+                {formatDateIndian(getYesterdayStr())}
+              </span>
+            </button>
+
+            {/* Quick Button: Today */}
+            <button
+              type="button"
+              onClick={() => {
+                const t = getTodayStr();
+                setSelectedDate(t);
+                setViewMode('records');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs ${
+                selectedDate === getTodayStr()
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+              }`}
+              title={`View attendance for today (${formatDateIndian(getTodayStr())})`}
+            >
+              <span>Today</span>
+              <span className={`text-[10px] font-normal px-1 py-0.2 rounded ${
+                selectedDate === getTodayStr() ? 'bg-emerald-500/40 text-emerald-100' : 'bg-slate-200/70 text-slate-600'
+              }`}>
+                {formatDateIndian(getTodayStr())}
+              </span>
+            </button>
+
+            {/* Calendar Date Picker Input */}
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 shadow-2xs">
+              <span className="text-[11px] font-bold text-slate-500 uppercase">Specific Date:</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  if (e.target.value) setViewMode('records');
+                }}
+                className="text-xs font-semibold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+              />
+            </div>
+
+            {/* Clear Filter Button */}
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate('')}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                title="Clear selected date filter to see all dates"
+              >
+                Clear Date Filter
+              </button>
+            )}
+          </div>
+
+          {selectedDate && (
+            <div className="text-xs font-medium text-slate-600 flex items-center gap-2 bg-blue-50/60 px-3 py-1 rounded-lg border border-blue-100">
+              <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+              <span>
+                Filtered to <strong>{formatDateIndian(selectedDate)}</strong>: <strong className="text-blue-900">{filteredRecords.length} student logs found</strong>
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* VIEW MODE 1: MONTHLY ATTENDANCE REGISTER MATRIX */}
@@ -682,6 +787,7 @@ export default function AttendancePage() {
                     const studentTotal = studentP + studentA + studentL;
                     const studentPct = studentTotal > 0 ? Math.round((studentP / studentTotal) * 100) : 100;
                     const isLowAttendance = (studentTotal > 0 && studentPct < 75) || lowAttendanceStudentIds.has(student.id);
+                    const isCohortFrozen = Boolean(isStudentFrozen(student.id) || (student.group_id && isGroupFrozen(student.group_id)));
 
                     return (
                       <tr
@@ -712,6 +818,11 @@ export default function AttendancePage() {
                               }`}>
                                 {student.full_name}
                               </span>
+                              {isCohortFrozen && (
+                                <span className="shrink-0 px-1 py-0.2 rounded bg-cyan-100 text-cyan-800 text-[9px] font-bold border border-cyan-300" title="Cohort is Frozen">
+                                  ❄️
+                                </span>
+                              )}
                               {isLowAttendance && (
                                 <span className="shrink-0 px-1.5 py-0.2 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shadow-2xs" title="Attendance below 75%">
                                   &lt;75%
@@ -730,6 +841,7 @@ export default function AttendancePage() {
                         <td className="py-2.5 px-3 border-r border-slate-100">
                           <span className="font-semibold text-slate-700 truncate max-w-[120px] block">
                             {group ? group.name : 'Unassigned'}
+                            {isCohortFrozen && <span className="text-[10px] text-cyan-700 ml-1">❄️</span>}
                           </span>
                         </td>
 
@@ -837,16 +949,29 @@ export default function AttendancePage() {
                 ) : (
                   filteredRecords.map((record) => {
                     const isLow = lowAttendanceStudentIds.has(record.student_id);
+                    const isRecordFrozen = Boolean(isStudentFrozen(record.student_id) || (record.group_id && isGroupFrozen(record.group_id)));
+
                     return (
-                      <tr key={record.id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr
+                        key={record.id}
+                        className={`transition-colors ${
+                          isRecordFrozen ? 'bg-cyan-50/20 hover:bg-cyan-50/40' : 'hover:bg-slate-50/70'
+                        }`}
+                      >
                         <td className="py-3 px-4 font-mono font-medium text-slate-700">
                           {formatDateIndian(record.date)}
                         </td>
                         <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`font-bold ${isLow ? 'text-rose-950' : 'text-slate-900'}`}>
                               {record.student?.full_name || 'Student'}
                             </span>
+                            {isRecordFrozen && (
+                              <span className="px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 text-[9px] font-bold flex items-center gap-0.5">
+                                <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                                Frozen
+                              </span>
+                            )}
                             {isLow && (
                               <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 border border-rose-200 text-[9px] font-bold">
                                 &lt;75%
@@ -866,30 +991,38 @@ export default function AttendancePage() {
                       <td className="py-3 px-4 text-right">
                         {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
                           <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => {
-                                setRecordToEdit(record);
-                                setEditStatus(record.status);
-                                setEditRemarks(record.remarks || '');
-                              }}
-                              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
-                              title="Edit Status"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => setRecordToDelete(record)}
-                              className="p-1.5 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
-                              title="Delete Attendance (Mark Unrecorded)"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {isRecordFrozen ? (
+                              <span title="Attendance locked: Cohort is frozen" className="p-1.5 text-cyan-600">
+                                <Lock className="w-4 h-4" />
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    setRecordToEdit(record);
+                                    setEditStatus(record.status);
+                                    setEditRemarks(record.remarks || '');
+                                  }}
+                                  className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
+                                  title="Edit Status"
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => setRecordToDelete(record)}
+                                  className="p-1.5 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
+                                  title="Delete Attendance (Mark Unrecorded)"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         )}
                       </td>
                     </tr>
-                  );
-                })
+                    );
+                  })
               )}
               </tbody>
             </table>
@@ -1005,6 +1138,11 @@ export default function AttendancePage() {
               <button
                 type="button"
                 onClick={() => {
+                  if (isStudentFrozen(recordToDelete.student_id) || (recordToDelete.group_id && isGroupFrozen(recordToDelete.group_id))) {
+                    alert('This record belongs to a frozen cohort. It cannot be deleted.');
+                    setRecordToDelete(null);
+                    return;
+                  }
                   deleteAttendance(recordToDelete.id);
                   setRecordToDelete(null);
                 }}

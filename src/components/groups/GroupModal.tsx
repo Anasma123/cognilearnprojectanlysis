@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from '../ui/Modal';
 import { Group, GroupStatus } from '@/lib/types';
 import { useApp } from '@/lib/context/AppContext';
-import { Users, UserCheck, ShieldCheck, Search, CheckSquare, Square, Lock, AlertCircle } from 'lucide-react';
+import { Users, UserCheck, ShieldCheck, Search, CheckSquare, Square, Lock, AlertCircle, Snowflake } from 'lucide-react';
 
 interface GroupModalProps {
   isOpen: boolean;
@@ -230,6 +230,18 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
       maxWidth="3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
+        {groupToEdit?.is_frozen && (
+          <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900 flex items-center gap-2.5">
+            <Snowflake className="w-4 h-4 text-cyan-600 shrink-0" />
+            <div>
+              <p className="font-bold text-cyan-950">This group is currently Frozen</p>
+              <p className="text-[11px] text-cyan-800 mt-0.5">
+                All modifications are locked. To make changes to this group or its members, unfreeze the group first.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -530,9 +542,14 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
           </button>
           <button
             type="submit"
-            className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+            disabled={Boolean(groupToEdit?.is_frozen)}
+            className={`px-5 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors ${
+              groupToEdit?.is_frozen
+                ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                : 'bg-blue-600 hover:bg-blue-700 text-white'
+            }`}
           >
-            {groupToEdit ? 'Save Group' : 'Create Group'}
+            {groupToEdit ? (groupToEdit.is_frozen ? 'Group Frozen (Locked)' : 'Save Group') : 'Create Group'}
           </button>
         </div>
       </form>
