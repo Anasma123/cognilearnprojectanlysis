@@ -1936,19 +1936,24 @@ export default function ReportsPage() {
                                     <span className="text-[10px] text-slate-500">{memberCount} Members</span>
                                   </td>
                                   <td className="py-2.5 px-3">
-                                    <div className="flex items-center gap-1">
-                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.planning ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
-                                        Plan
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-mono font-bold text-[11px] text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                                        {(lp?.planning ? 1 : 0) + (lp?.design ? 1 : 0) + (lp?.development ? 1 : 0) + (lp?.testing ? 1 : 0)}/4
                                       </span>
-                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.design ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
-                                        Design
-                                      </span>
-                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.development ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
-                                        Dev
-                                      </span>
-                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.testing ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
-                                        Test
-                                      </span>
+                                      <div className="flex items-center gap-1">
+                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.planning ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                          Plan
+                                        </span>
+                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.design ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                          Design
+                                        </span>
+                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.development ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                          Dev
+                                        </span>
+                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lp?.testing ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>
+                                          Test
+                                        </span>
+                                      </div>
                                     </div>
                                   </td>
                                   <td className="py-2.5 px-3">

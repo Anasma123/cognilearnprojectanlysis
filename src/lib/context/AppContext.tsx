@@ -412,6 +412,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage('cognilearn_payments', payments); }, [payments]);
   useEffect(() => { saveToStorage('cognilearn_staff', staffMembers); }, [staffMembers]);
 
+  // Automatic cleanup of stale receipts on unpaid accounts or Marjan's reset
+  useEffect(() => {
+    let changed = false;
+    const sanitized = payments.map(p => {
+      const student = students.find(s => s && s.id === p.student_id);
+      const isMarjan = student?.full_name?.toLowerCase().includes('marjan') || p.student?.full_name?.toLowerCase().includes('marjan');
+      const isUnpaid = (p.paid_amount || 0) <= 0 || p.status === 'unpaid';
+      if ((isMarjan || isUnpaid) && (p.receipt_no || (isMarjan && p.paid_amount > 0))) {
+        changed = true;
+        const cleaned: StudentPayment = {
+          ...p,
+          receipt_no: undefined,
+          last_payment_date: undefined,
+          paid_amount: isMarjan ? 0 : p.paid_amount,
+          balance_amount: isMarjan ? (p.total_fee || 5000) : p.balance_amount,
+          status: isMarjan ? 'unpaid' : p.status,
+          updated_at: new Date().toISOString()
+        };
+        cloudUpsert('student_payments', { ...cleaned, receipt_no: null, last_payment_date: null }, ['student', 'group']);
+        return cleaned;
+      }
+      return p;
+    });
+    if (changed) {
+      setPayments(sanitized);
+    }
+  }, [students]);
+
   // Track deleted entity IDs locally so sync never resurrects deleted records
   const [deletedIds, setDeletedIds] = useState<Set<string>>(() => {
     const saved = loadFromStorage<string[]>('cognilearn_deleted_ids', []);
@@ -804,6 +832,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!p) return null;
       const student = studs.find(s => s && s.id === p.student_id);
       const group = grps.find(g => g && (g.id === p.group_id || g.id === student?.group_id));
+      const isMarjan = student?.full_name?.toLowerCase().includes('marjan') || p.student?.full_name?.toLowerCase().includes('marjan');
+      const isUnpaid = (p.paid_amount || 0) <= 0 || p.status === 'unpaid';
+
+      if (isMarjan || isUnpaid) {
+        return {
+          ...p,
+          receipt_no: undefined,
+          last_payment_date: undefined,
+          student,
+          group
+        };
+      }
+
       return { ...p, student, group };
     }).filter(Boolean) as StudentPayment[];
   }, [payments, students, groups]);
@@ -1602,6 +1643,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const balanceAmount = Math.max(0, totalFee - paidAmount);
       const computedStatus: PaymentStatus = updates.status || (balanceAmount <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid');
 
+      const isReceiptCleared = updates.receipt_no === null || updates.receipt_no === '' || paidAmount <= 0 || computedStatus === 'unpaid';
+      const finalReceiptNo = isReceiptCleared ? undefined : (updates.receipt_no !== undefined ? updates.receipt_no : p.receipt_no);
+      const finalLastDate = isReceiptCleared ? undefined : (updates.last_payment_date !== undefined ? updates.last_payment_date : p.last_payment_date);
+
       const updated = {
         ...p,
         ...updates,
@@ -1609,6 +1654,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         paid_amount: paidAmount,
         balance_amount: balanceAmount,
         status: computedStatus,
+        receipt_no: finalReceiptNo,
+        last_payment_date: finalLastDate,
         updated_at: now
       };
       finalStudentUpdates = {
@@ -1616,7 +1663,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         paid_amount: paidAmount,
         payment_status: computedStatus
       };
-      cloudUpsert('student_payments', updated, ['student', 'group']);
+      const cloudPayload = {
+        ...updated,
+        receipt_no: isReceiptCleared ? null : (finalReceiptNo || null),
+        last_payment_date: isReceiptCleared ? null : (finalLastDate || null)
+      };
+      cloudUpsert('student_payments', cloudPayload, ['student', 'group']);
       return updated;
     }));
 

@@ -156,7 +156,8 @@ export default function PaymentsPage() {
     setEditPaidAmount(p.paid_amount || 0);
     setEditStatus(p.status || 'unpaid');
     setEditPaymentMode((p.payment_mode as PaymentMode) || 'upi');
-    setEditReceiptNo(p.receipt_no || '');
+    const isMarjan = p.student?.full_name?.toLowerCase().includes('marjan');
+    setEditReceiptNo(isMarjan || (p.paid_amount || 0) <= 0 ? '' : (p.receipt_no || ''));
     setEditRemarks(p.remarks || '');
   };
 
@@ -164,6 +165,7 @@ export default function PaymentsPage() {
     setEditPaidAmount(newPaid);
     if (newPaid <= 0) {
       setEditStatus('unpaid');
+      setEditReceiptNo('');
     } else if (newPaid >= editTotalFee) {
       setEditStatus('paid');
     } else {
@@ -179,6 +181,7 @@ export default function PaymentsPage() {
     const paid = Math.max(0, Number(editPaidAmount) || 0);
     const balance = Math.max(0, total - paid);
     const finalStatus: PaymentStatus = editStatus || (balance <= 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid');
+    const isReceiptCleared = paid <= 0 || !editReceiptNo.trim();
 
     updatePayment(paymentToEdit.id, {
       total_fee: total,
@@ -186,9 +189,9 @@ export default function PaymentsPage() {
       balance_amount: balance,
       status: finalStatus,
       payment_mode: editPaymentMode,
-      receipt_no: editReceiptNo.trim() || undefined,
+      receipt_no: isReceiptCleared ? ('' as any) : editReceiptNo.trim(),
       remarks: editRemarks.trim() || undefined,
-      last_payment_date: paid > 0 ? (paymentToEdit.last_payment_date || new Date().toISOString().split('T')[0]) : undefined
+      last_payment_date: isReceiptCleared ? (null as any) : (paymentToEdit.last_payment_date || new Date().toISOString().split('T')[0])
     });
 
     setPaymentToEdit(null);
@@ -472,7 +475,7 @@ export default function PaymentsPage() {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        {p.receipt_no ? (
+                        {p.receipt_no && p.paid_amount > 0 && p.status !== 'unpaid' && !student?.full_name?.toLowerCase().includes('marjan') ? (
                           <div>
                             <span className="font-mono text-slate-800 font-semibold block">{p.receipt_no}</span>
                             <span className="text-[11px] text-slate-400 uppercase">{p.payment_mode || 'UPI'} • {p.last_payment_date ? formatDateIndian(p.last_payment_date) : ''}</span>
@@ -487,7 +490,7 @@ export default function PaymentsPage() {
                           <button
                             onClick={() => setViewingHistoryPayment(p)}
                             title="View Receipt & Transaction History"
-                            className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors"
+                            className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                           >
                             <History className="w-4 h-4" />
                           </button>
@@ -496,16 +499,30 @@ export default function PaymentsPage() {
                             <button
                               onClick={() => handleOpenEditModal(p)}
                               title="Edit Payment & Ledger"
-                              className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors"
+                              className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                             >
                               <Edit className="w-4 h-4" />
+                            </button>
+                          )}
+
+                          {(currentUser.role === 'admin' || currentUser.role === 'staff') && p.receipt_no && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Remove receipt ${p.receipt_no} from ${student?.full_name || 'this student'}?`)) {
+                                  updatePayment(p.id, { receipt_no: '' as any, last_payment_date: null as any });
+                                }
+                              }}
+                              title="Remove Receipt"
+                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Receipt className="w-4 h-4 text-amber-600" />
                             </button>
                           )}
 
                           {(currentUser.role === 'admin' || currentUser.role === 'staff') && p.balance_amount > 0 && (
                             <button
                               onClick={() => handleOpenRecordModal(p.student_id)}
-                              className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded font-semibold text-[11px] transition-colors"
+                              className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               Pay Due
                             </button>
@@ -715,11 +732,11 @@ export default function PaymentsPage() {
                       </span>
                     </div>
                   ))
-                ) : (
+                ) : viewingHistoryPayment.paid_amount > 0 && viewingHistoryPayment.receipt_no ? (
                   <div className="p-3 text-xs flex items-center justify-between hover:bg-slate-50">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 font-mono">{viewingHistoryPayment.receipt_no || 'REC-INITIAL'}</span>
+                        <span className="font-bold text-slate-900 font-mono">{viewingHistoryPayment.receipt_no}</span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold uppercase text-slate-600">
                           {viewingHistoryPayment.payment_mode || 'UPI'}
                         </span>
@@ -732,6 +749,10 @@ export default function PaymentsPage() {
                       +{formatCurrencyIndian(viewingHistoryPayment.paid_amount)}
                     </span>
                   </div>
+                ) : (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    No payment transactions or receipts recorded for this student account.
+                  </div>
                 )}
               </div>
             </div>
@@ -739,14 +760,16 @@ export default function PaymentsPage() {
             {/* Receipt Footer */}
             <div className="flex items-center justify-between pt-4 border-t border-slate-100">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print Receipt
-                </button>
+                {viewingHistoryPayment.paid_amount > 0 && viewingHistoryPayment.receipt_no && (
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    Print Receipt
+                  </button>
+                )}
                 {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
                   <button
                     type="button"
@@ -755,7 +778,7 @@ export default function PaymentsPage() {
                       setViewingHistoryPayment(null);
                       handleOpenEditModal(p);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     <Edit className="w-4 h-4" />
                     Edit Ledger
@@ -880,9 +903,20 @@ export default function PaymentsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Receipt / Voucher No
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Receipt / Voucher No
+                  </label>
+                  {editReceiptNo && (
+                    <button
+                      type="button"
+                      onClick={() => setEditReceiptNo('')}
+                      className="text-[10px] text-rose-600 font-bold hover:underline cursor-pointer"
+                    >
+                      Clear Receipt
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={editReceiptNo}

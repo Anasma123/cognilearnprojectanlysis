@@ -1180,6 +1180,8 @@ export function generateCollegeReportPdf({
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
     styles: { fontSize: 8, cellPadding: 3 },
+    margin: { left: 14, right: 14 },
+    tableWidth: 182
   });
 
   // 3. Academic Departments & Degree Programs
@@ -1211,6 +1213,8 @@ export function generateCollegeReportPdf({
     theme: 'striped',
     headStyles: { fillColor: ACCENT_COLOR, textColor: 255 },
     styles: { fontSize: 7.5, cellPadding: 2.2 },
+    margin: { left: 14, right: 14 },
+    tableWidth: 182
   });
 
   // 4. Project Cohorts & Capstone System Architecture
@@ -1229,11 +1233,12 @@ export function generateCollegeReportPdf({
       ? proj.technologies.slice(0, 3).join(', ')
       : 'Next.js, Tailwind, DB';
 
-    // Verified lifecycle phases
+    // Verified lifecycle phases (rendered as compact X/4 count to preserve table layout)
     const lp = proj?.lifecycle_phases;
-    const phaseStr = lp
-      ? `P:${lp.planning ? 'Y' : 'N'} D:${lp.design ? 'Y' : 'N'} V:${lp.development ? 'Y' : 'N'} T:${lp.testing ? 'Y' : 'N'}`
-      : 'P:N D:N V:N T:N';
+    const completedPhasesCount = lp
+      ? (lp.planning ? 1 : 0) + (lp.design ? 1 : 0) + (lp.development ? 1 : 0) + (lp.testing ? 1 : 0)
+      : 0;
+    const phaseStr = `${completedPhasesCount}/4`;
 
     return [
       idx + 1,
@@ -1255,18 +1260,31 @@ export function generateCollegeReportPdf({
     body: groupRows.length > 0 ? groupRows : [['-', 'No project groups registered', '-', '-', '-', '-', '-', '-', '-', '-']],
     theme: 'striped',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
-    styles: { fontSize: 7, cellPadding: 2 },
+    styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' },
     columnStyles: {
-      0: { cellWidth: 8, halign: 'center' },
-      1: { cellWidth: 14, fontStyle: 'bold' },
-      2: { cellWidth: 16 },
-      3: { cellWidth: 42 },
-      4: { cellWidth: 32 },
-      5: { cellWidth: 26 },
-      6: { cellWidth: 22 },
-      7: { cellWidth: 18, halign: 'center' },
-      8: { cellWidth: 14, halign: 'center', fontStyle: 'bold' },
-      9: { cellWidth: 16, halign: 'center' }
+      0: { cellWidth: 7, halign: 'center' },
+      1: { cellWidth: 16, fontStyle: 'bold' },
+      2: { cellWidth: 14 },
+      3: { cellWidth: 38 },
+      4: { cellWidth: 28 },
+      5: { cellWidth: 24 },
+      6: { cellWidth: 20 },
+      7: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+      8: { cellWidth: 11, halign: 'center', fontStyle: 'bold' },
+      9: { cellWidth: 12, halign: 'center' }
+    },
+    margin: { left: 14, right: 14 },
+    tableWidth: 182,
+    didParseCell: (data) => {
+      if (data.column.index === 7) {
+        if (data.cell.raw === '4/4') {
+          data.cell.styles.textColor = [16, 185, 129];
+        } else if (data.cell.raw === '0/4') {
+          data.cell.styles.textColor = [148, 163, 184];
+        } else {
+          data.cell.styles.textColor = [217, 119, 6];
+        }
+      }
     }
   });
 
@@ -1309,7 +1327,22 @@ export function generateCollegeReportPdf({
     body: studentRows.length > 0 ? studentRows : [['-', '-', 'No students enrolled under this college', '-', '-', '-', '-', '-', '-', '-', '-']],
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
-    styles: { fontSize: 6.8, cellPadding: 2 },
+    styles: { fontSize: 6.8, cellPadding: 2, overflow: 'linebreak' },
+    columnStyles: {
+      0: { cellWidth: 6, halign: 'center' },
+      1: { cellWidth: 15, fontStyle: 'bold' },
+      2: { cellWidth: 26 },
+      3: { cellWidth: 20 },
+      4: { cellWidth: 20 },
+      5: { cellWidth: 18 },
+      6: { cellWidth: 15 },
+      7: { cellWidth: 13, halign: 'center', fontStyle: 'bold' },
+      8: { cellWidth: 17, halign: 'right' },
+      9: { cellWidth: 17, halign: 'right' },
+      10: { cellWidth: 15, halign: 'center' }
+    },
+    margin: { left: 14, right: 14 },
+    tableWidth: 182,
     didParseCell: (data) => {
       // Highlight low attendance in red
       if (data.column.index === 7) {
@@ -1359,6 +1392,8 @@ export function generateCollegeReportPdf({
     theme: 'striped',
     headStyles: { fillColor: ACCENT_COLOR, textColor: 255 },
     styles: { fontSize: 7.2, cellPadding: 2.2 },
+    margin: { left: 14, right: 14 },
+    tableWidth: 182
   });
 
   // 7. Attendance Health & Financial Audit Analytics Summary
@@ -1389,6 +1424,8 @@ export function generateCollegeReportPdf({
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
     styles: { fontSize: 7.2, cellPadding: 2.5 },
+    margin: { left: 14, right: 14 },
+    tableWidth: 182
   });
 
   // 8. Official Signature Block
