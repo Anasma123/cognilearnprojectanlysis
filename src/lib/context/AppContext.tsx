@@ -846,6 +846,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const group = grps.find(g => g && (g.id === p.group_id || g.id === student?.group_id));
       const isMarjan = student?.full_name?.toLowerCase().includes('marjan') || p.student?.full_name?.toLowerCase().includes('marjan');
       const isUnpaid = (p.paid_amount || 0) <= 0 || p.status === 'unpaid';
+      const isFrozen = Boolean(student?.is_frozen || group?.is_frozen || isStudentFrozen(p.student_id) || (p.group_id && isGroupFrozen(p.group_id)));
 
       if (isMarjan || isUnpaid) {
         return {
@@ -853,11 +854,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           receipt_no: undefined,
           last_payment_date: undefined,
           student,
-          group
+          group,
+          is_frozen: isFrozen
         };
       }
 
-      return { ...p, student, group };
+      return { ...p, student, group, is_frozen: isFrozen };
     }).filter(Boolean) as StudentPayment[];
   }, [payments, students, groups]);
 
@@ -1645,6 +1647,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     receipt_no?: string;
     remarks?: string;
   }) => {
+    if (isStudentFrozen(data.student_id) || (data.group_id && isGroupFrozen(data.group_id))) {
+      console.warn(`[Freeze Lock] Denied recordPayment for frozen student ${data.student_id}`);
+      return;
+    }
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
     const receiptNo = data.receipt_no || `REC-${Date.now().toString().slice(-6)}`;
@@ -1726,6 +1732,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updatePayment = (id: string, updates: Partial<StudentPayment>) => {
+    const existingPayment = payments.find(p => p.id === id);
+    if (existingPayment && (isStudentFrozen(existingPayment.student_id) || (existingPayment.group_id && isGroupFrozen(existingPayment.group_id)))) {
+      console.warn(`[Freeze Lock] Denied updatePayment for frozen student ${existingPayment.student_id}`);
+      return;
+    }
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
     let affectedStudentId: string | undefined;
@@ -1781,9 +1792,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deletePayment = (id: string) => {
+    const toDelete = payments.find(p => p.id === id);
+    if (toDelete && (isStudentFrozen(toDelete.student_id) || (toDelete.group_id && isGroupFrozen(toDelete.group_id)))) {
+      console.warn(`[Freeze Lock] Denied deletePayment for frozen student ${toDelete.student_id}`);
+      return;
+    }
     lastLocalEditTime.current = Date.now();
     const now = new Date().toISOString();
-    const toDelete = payments.find(p => p.id === id);
     setPayments(prev => prev.filter(p => p.id !== id));
     markDeleted(id);
     cloudDelete('student_payments', id);
@@ -1807,12 +1822,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearAllPayments = () => {
     lastLocalEditTime.current = Date.now();
-    payments.forEach(p => {
+    const paymentsToKeep = payments.filter(p => isStudentFrozen(p.student_id) || (p.group_id && isGroupFrozen(p.group_id)));
+    const paymentsToDelete = payments.filter(p => !(isStudentFrozen(p.student_id) || (p.group_id && isGroupFrozen(p.group_id))));
+    paymentsToDelete.forEach(p => {
       markDeleted(p.id);
       cloudDelete('student_payments', p.id);
     });
-    setPayments([]);
-    logActivity('ALL_PAYMENTS_CLEARED', 'payment', 'Cleared all fee ledger records');
+    setPayments(paymentsToKeep);
+    logActivity('ALL_PAYMENTS_CLEARED', 'payment', `Cleared non-frozen fee ledger records (${paymentsToDelete.length} removed, ${paymentsToKeep.length} frozen preserved)`);
   };
 
   // Staff & Admin Actions

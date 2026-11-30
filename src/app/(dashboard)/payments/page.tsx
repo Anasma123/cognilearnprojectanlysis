@@ -23,11 +23,13 @@ import {
   Printer,
   Trash2,
   Edit,
-  RotateCcw
+  RotateCcw,
+  Snowflake,
+  Lock
 } from 'lucide-react';
 
 export default function PaymentsPage() {
-  const { students, groups, payments, recordPayment, updatePayment, deletePayment, clearAllPayments, currentUser } = useApp();
+  const { students, groups, payments, recordPayment, updatePayment, deletePayment, clearAllPayments, isGroupFrozen, isStudentFrozen, currentUser } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | PaymentStatus>('all');
@@ -97,7 +99,11 @@ export default function PaymentsPage() {
 
   // Prepare open record modal
   const handleOpenRecordModal = (prefillStudentId?: string) => {
-    const studentId = prefillStudentId || (students[0]?.id || '');
+    const defaultStudent = prefillStudentId
+      ? students.find(s => s.id === prefillStudentId)
+      : (students.find(s => !(isStudentFrozen(s.id) || (s.group_id && isGroupFrozen(s.group_id)))) || students[0]);
+
+    const studentId = defaultStudent?.id || (students[0]?.id || '');
     setSelectedStudentForPayment(studentId);
 
     const existingPayment = payments.find(p => p.student_id === studentId);
@@ -130,12 +136,15 @@ export default function PaymentsPage() {
       alert('Please select a student');
       return;
     }
+    const st = students.find(s => s.id === selectedStudentForPayment);
+    if (isStudentFrozen(selectedStudentForPayment) || (st?.group_id && isGroupFrozen(st.group_id))) {
+      alert('Selected student belongs to a frozen cohort. Payments cannot be accepted.');
+      return;
+    }
     if (paymentAmount <= 0) {
       alert('Payment amount must be greater than zero');
       return;
     }
-
-    const st = students.find(s => s.id === selectedStudentForPayment);
 
     recordPayment({
       student_id: selectedStudentForPayment,
@@ -176,6 +185,11 @@ export default function PaymentsPage() {
   const handleEditSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentToEdit) return;
+
+    if (paymentToEdit.is_frozen || isStudentFrozen(paymentToEdit.student_id) || (paymentToEdit.group_id && isGroupFrozen(paymentToEdit.group_id))) {
+      alert('This student belongs to a frozen cohort. Fee ledger cannot be modified.');
+      return;
+    }
 
     const total = Math.max(0, Number(editTotalFee) || 0);
     const paid = Math.max(0, Number(editPaidAmount) || 0);
@@ -421,9 +435,20 @@ export default function PaymentsPage() {
                 filteredPayments.map((p) => {
                   const student = p.student;
                   const group = p.group || student?.group;
+                  const isPaymentFrozen = Boolean(
+                    p.is_frozen ||
+                    isStudentFrozen(p.student_id) ||
+                    (p.group_id && isGroupFrozen(p.group_id)) ||
+                    (student?.group_id && isGroupFrozen(student.group_id))
+                  );
 
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
+                    <tr
+                      key={p.id}
+                      className={`transition-colors ${
+                        isPaymentFrozen ? 'bg-cyan-50/20 hover:bg-cyan-50/40' : 'hover:bg-slate-50/60'
+                      }`}
+                    >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <img
@@ -432,7 +457,15 @@ export default function PaymentsPage() {
                             className="w-8 h-8 rounded-full object-cover border border-slate-200"
                           />
                           <div>
-                            <p className="font-bold text-slate-900">{student?.full_name || 'Enrolled Student'}</p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-slate-900">{student?.full_name || 'Enrolled Student'}</p>
+                              {isPaymentFrozen && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 text-[10px] font-bold border border-cyan-300">
+                                  <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                                  Frozen
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] text-slate-500 font-mono">{student?.student_reg_no || 'REG-PENDING'}</p>
                           </div>
                         </div>
@@ -440,8 +473,9 @@ export default function PaymentsPage() {
 
                       <td className="py-3.5 px-4">
                         {group ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold text-[11px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold text-[11px]">
                             {group.name}
+                            {isPaymentFrozen && <Snowflake className="w-2.5 h-2.5 text-cyan-600" />}
                           </span>
                         ) : (
                           <span className="text-slate-400 italic">No Group</span>
@@ -496,16 +530,26 @@ export default function PaymentsPage() {
                           </button>
 
                           {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
-                            <button
-                              onClick={() => handleOpenEditModal(p)}
-                              title="Edit Payment & Ledger"
-                              className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
+                            isPaymentFrozen ? (
+                              <button
+                                onClick={() => handleOpenEditModal(p)}
+                                title="View Payment (Cohort Frozen - Locked)"
+                                className="p-1.5 text-cyan-700 hover:bg-cyan-50 rounded-md transition-colors cursor-pointer"
+                              >
+                                <Lock className="w-4 h-4 text-cyan-600" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleOpenEditModal(p)}
+                                title="Edit Payment & Ledger"
+                                className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )
                           )}
 
-                          {(currentUser.role === 'admin' || currentUser.role === 'staff') && p.receipt_no && (
+                          {!isPaymentFrozen && (currentUser.role === 'admin' || currentUser.role === 'staff') && p.receipt_no && (
                             <button
                               onClick={() => {
                                 if (window.confirm(`Remove receipt ${p.receipt_no} from ${student?.full_name || 'this student'}?`)) {
@@ -520,15 +564,25 @@ export default function PaymentsPage() {
                           )}
 
                           {(currentUser.role === 'admin' || currentUser.role === 'staff') && p.balance_amount > 0 && (
-                            <button
-                              onClick={() => handleOpenRecordModal(p.student_id)}
-                              className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded font-semibold text-[11px] transition-colors cursor-pointer"
-                            >
-                              Pay Due
-                            </button>
+                            isPaymentFrozen ? (
+                              <span
+                                title="Payment locked: Cohort is frozen"
+                                className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-700 rounded font-semibold text-[11px] border border-cyan-200 flex items-center gap-1"
+                              >
+                                <Lock className="w-3 h-3 text-cyan-600" />
+                                Locked
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => handleOpenRecordModal(p.student_id)}
+                                className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded font-semibold text-[11px] transition-colors cursor-pointer"
+                              >
+                                Pay Due
+                              </button>
+                            )
                           )}
 
-                          {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
+                          {!isPaymentFrozen && (currentUser.role === 'admin' || currentUser.role === 'staff') && (
                             <button
                               onClick={() => {
                                 if (window.confirm(`Are you sure you want to delete this payment record${p.receipt_no ? ` (${p.receipt_no})` : ''}?`)) {
@@ -553,127 +607,160 @@ export default function PaymentsPage() {
       </div>
 
       {/* Record Payment Modal */}
-      <Modal
-        isOpen={showRecordModal}
-        onClose={() => setShowRecordModal(false)}
-        title="Record Student Fee Payment"
-        subtitle="Issue official receipt and update student balance"
-        maxWidth="lg"
-      >
-        <form onSubmit={handleRecordSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Select Student *
-            </label>
-            <select
-              value={selectedStudentForPayment}
-              onChange={(e) => handleStudentChange(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              required
-            >
-              <option value="">-- Choose Student --</option>
-              {students.map((s) => {
-                const pay = payments.find(p => p.student_id === s.id);
-                const dueText = pay ? `(Balance: ₹${pay.balance_amount})` : '(New Ledger)';
-                return (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.student_reg_no}) {dueText}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+      {showRecordModal && (() => {
+        const selectedStudentObj = students.find(s => s.id === selectedStudentForPayment);
+        const isSelectedStudentFrozen = Boolean(
+          selectedStudentForPayment && (
+            isStudentFrozen(selectedStudentForPayment) ||
+            (selectedStudentObj?.group_id && isGroupFrozen(selectedStudentObj.group_id))
+          )
+        );
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Total Course / Project Fee (₹) *
-              </label>
-              <input
-                type="number"
-                min="0"
-                required
-                value={totalFeeInput}
-                onChange={(e) => setTotalFeeInput(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              />
-            </div>
+        return (
+          <Modal
+            isOpen={showRecordModal}
+            onClose={() => setShowRecordModal(false)}
+            title="Record Student Fee Payment"
+            subtitle="Issue official receipt and update student balance"
+            maxWidth="lg"
+          >
+            <form onSubmit={handleRecordSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Select Student *
+                </label>
+                <select
+                  value={selectedStudentForPayment}
+                  onChange={(e) => handleStudentChange(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                  required
+                >
+                  <option value="">-- Choose Student --</option>
+                  {students.map((s) => {
+                    const pay = payments.find(p => p.student_id === s.id);
+                    const isFrozen = Boolean(isStudentFrozen(s.id) || (s.group_id && isGroupFrozen(s.group_id)));
+                    const dueText = pay ? `(Balance: ₹${pay.balance_amount})` : '(New Ledger)';
+                    return (
+                      <option 
+                        key={s.id} 
+                        value={s.id}
+                        disabled={isFrozen}
+                        className={isFrozen ? 'text-slate-400 bg-slate-100' : ''}
+                      >
+                        {s.full_name} ({s.student_reg_no}) {isFrozen ? '(❄️ Frozen Cohort - Locked)' : dueText}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Amount Being Paid Now (₹) *
-              </label>
-              <input
-                type="number"
-                min="1"
-                required
-                value={paymentAmount}
-                onChange={(e) => setPaymentAmount(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold text-emerald-700"
-              />
-            </div>
+              {isSelectedStudentFrozen && (
+                <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-lg flex items-center gap-2.5 text-xs text-cyan-800 font-medium">
+                  <Snowflake className="w-4 h-4 text-cyan-600 shrink-0" />
+                  <span>This student belongs to a frozen project group. Payment records and fee balances are completely locked against modifications.</span>
+                </div>
+              )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Payment Mode *
-              </label>
-              <select
-                value={paymentMode}
-                onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              >
-                <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
-                <option value="cash">Cash Counter Receipt</option>
-                <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
-                <option value="cheque">Cheque / Demand Draft</option>
-              </select>
-            </div>
+              <fieldset disabled={isSelectedStudentFrozen} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Total Course / Project Fee (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={totalFeeInput}
+                      onChange={(e) => setTotalFeeInput(Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                    />
+                  </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Receipt Number *
-              </label>
-              <input
-                type="text"
-                required
-                value={receiptNo}
-                onChange={(e) => setReceiptNo(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-mono"
-                placeholder="REC-XXXXXX"
-              />
-            </div>
-          </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Amount Being Paid Now (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={paymentAmount}
+                      onChange={(e) => setPaymentAmount(Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold text-emerald-700 disabled:bg-slate-50 disabled:text-slate-500"
+                    />
+                  </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Remarks & Accounting Notes
-            </label>
-            <input
-              type="text"
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              placeholder="e.g. First installment paid via GPay transaction ID 4920..."
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-            />
-          </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Payment Mode *
+                    </label>
+                    <select
+                      value={paymentMode}
+                      onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                    >
+                      <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
+                      <option value="cash">Cash Counter Receipt</option>
+                      <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
+                      <option value="cheque">Cheque / Demand Draft</option>
+                    </select>
+                  </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setShowRecordModal(false)}
-              className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
-            >
-              Confirm & Save Payment
-            </button>
-          </div>
-        </form>
-      </Modal>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Receipt Number *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={receiptNo}
+                      onChange={(e) => setReceiptNo(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-mono disabled:bg-slate-50 disabled:text-slate-500"
+                      placeholder="REC-XXXXXX"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Remarks & Accounting Notes
+                  </label>
+                  <input
+                    type="text"
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    placeholder="e.g. First installment paid via GPay transaction ID 4920..."
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                  />
+                </div>
+              </fieldset>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowRecordModal(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSelectedStudentFrozen}
+                  className={`px-5 py-2 rounded-lg text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5 ${
+                    isSelectedStudentFrozen
+                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                  }`}
+                >
+                  {isSelectedStudentFrozen && <Lock className="w-3.5 h-3.5" />}
+                  Confirm & Save Payment
+                </button>
+              </div>
+            </form>
+          </Modal>
+        );
+      })()}
 
       {/* Transaction History & Receipt View Modal */}
       {viewingHistoryPayment && (
@@ -770,25 +857,33 @@ export default function PaymentsPage() {
                     Print Receipt
                   </button>
                 )}
-                {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const p = viewingHistoryPayment;
-                      setViewingHistoryPayment(null);
-                      handleOpenEditModal(p);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                  >
-                    <Edit className="w-4 h-4" />
-                    Edit Ledger
-                  </button>
-                )}
+                {(currentUser.role === 'admin' || currentUser.role === 'staff') && (() => {
+                  const isHistoryFrozen = Boolean(
+                    viewingHistoryPayment.is_frozen ||
+                    isStudentFrozen(viewingHistoryPayment.student_id) ||
+                    (viewingHistoryPayment.group_id && isGroupFrozen(viewingHistoryPayment.group_id)) ||
+                    (viewingHistoryPayment.student?.group_id && isGroupFrozen(viewingHistoryPayment.student.group_id))
+                  );
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const p = viewingHistoryPayment;
+                        setViewingHistoryPayment(null);
+                        handleOpenEditModal(p);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      {isHistoryFrozen ? <Lock className="w-4 h-4 text-cyan-600" /> : <Edit className="w-4 h-4" />}
+                      {isHistoryFrozen ? 'View Ledger (Frozen)' : 'Edit Ledger'}
+                    </button>
+                  );
+                })()}
               </div>
               <button
                 type="button"
                 onClick={() => setViewingHistoryPayment(null)}
-                className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50"
+                className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
               >
                 Close
               </button>
@@ -798,179 +893,208 @@ export default function PaymentsPage() {
       )}
 
       {/* Edit Payment & Ledger Modal */}
-      {paymentToEdit && (
-        <Modal
-          isOpen={true}
-          onClose={() => setPaymentToEdit(null)}
-          title="Edit Student Fee Ledger"
-          subtitle={`Student: ${paymentToEdit.student?.full_name} (${paymentToEdit.student?.student_reg_no || 'Reg No'})`}
-          maxWidth="lg"
-        >
-          <form onSubmit={handleEditSubmit} className="space-y-4">
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-3 gap-3 text-center">
-              <div>
-                <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total Fee</span>
-                <span className="text-sm font-bold text-slate-900 font-mono">
-                  {formatCurrencyIndian(Number(editTotalFee) || 0)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] text-emerald-600 uppercase font-semibold block">Paid Amount</span>
-                <span className="text-sm font-bold text-emerald-600 font-mono">
-                  {formatCurrencyIndian(Number(editPaidAmount) || 0)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] text-amber-600 uppercase font-semibold block">Balance Due</span>
-                <span className="text-sm font-bold text-amber-600 font-mono">
-                  {formatCurrencyIndian(Math.max(0, (Number(editTotalFee) || 0) - (Number(editPaidAmount) || 0)))}
-                </span>
-              </div>
-            </div>
+      {paymentToEdit && (() => {
+        const isEditPaymentFrozen = Boolean(
+          paymentToEdit.is_frozen ||
+          isStudentFrozen(paymentToEdit.student_id) ||
+          (paymentToEdit.group_id && isGroupFrozen(paymentToEdit.group_id)) ||
+          (paymentToEdit.student?.group_id && isGroupFrozen(paymentToEdit.student.group_id))
+        );
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Total Fee Assessment (₹) *
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={editTotalFee}
-                  onChange={(e) => setEditTotalFee(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                  required
-                />
-              </div>
+        return (
+          <Modal
+            isOpen={true}
+            onClose={() => setPaymentToEdit(null)}
+            title="Edit Student Fee Ledger"
+            subtitle={`Student: ${paymentToEdit.student?.full_name} (${paymentToEdit.student?.student_reg_no || 'Reg No'})${isEditPaymentFrozen ? ' • ❄️ Cohort Frozen' : ''}`}
+            maxWidth="lg"
+          >
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              {isEditPaymentFrozen && (
+                <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-lg flex items-center gap-2.5 text-xs text-cyan-800 font-medium">
+                  <Snowflake className="w-4 h-4 text-cyan-600 shrink-0" />
+                  <span>This payment record belongs to a frozen group or student. The fee ledger is locked and cannot be edited, reset, or cleared.</span>
+                </div>
+              )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
-                  <span>Total Paid Amount (₹) *</span>
+              <fieldset disabled={isEditPaymentFrozen} className="space-y-4">
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-3 gap-3 text-center">
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total Fee</span>
+                    <span className="text-sm font-bold text-slate-900 font-mono">
+                      {formatCurrencyIndian(Number(editTotalFee) || 0)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-emerald-600 uppercase font-semibold block">Paid Amount</span>
+                    <span className="text-sm font-bold text-emerald-600 font-mono">
+                      {formatCurrencyIndian(Number(editPaidAmount) || 0)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-amber-600 uppercase font-semibold block">Balance Due</span>
+                    <span className="text-sm font-bold text-amber-600 font-mono">
+                      {formatCurrencyIndian(Math.max(0, (Number(editTotalFee) || 0) - (Number(editPaidAmount) || 0)))}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Total Fee Assessment (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editTotalFee}
+                      onChange={(e) => setEditTotalFee(parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>Total Paid Amount (₹) *</span>
+                      {!isEditPaymentFrozen && (
+                        <button
+                          type="button"
+                          onClick={() => handleEditPaidAmountChange(0)}
+                          className="text-[10px] text-rose-600 hover:text-rose-700 font-medium flex items-center gap-0.5 cursor-pointer"
+                          title="Reset to 0 (Unpaid)"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Reset to ₹0
+                        </button>
+                      )}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={editTotalFee}
+                      value={editPaidAmount}
+                      onChange={(e) => handleEditPaidAmountChange(parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold text-emerald-700 disabled:bg-slate-50 disabled:text-slate-500"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Payment Status *
+                    </label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value as PaymentStatus)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-medium disabled:bg-slate-50 disabled:text-slate-500"
+                    >
+                      <option value="unpaid">Unpaid (₹0 paid)</option>
+                      <option value="partial">Partially Paid</option>
+                      <option value="paid">Paid in Full (100%)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Payment Mode
+                    </label>
+                    <select
+                      value={editPaymentMode}
+                      onChange={(e) => setEditPaymentMode(e.target.value as PaymentMode)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                    >
+                      <option value="upi">UPI / GPay / PhonePe</option>
+                      <option value="cash">Cash In-Hand</option>
+                      <option value="bank_transfer">Direct Bank Transfer / NEFT</option>
+                      <option value="cheque">Demand Draft / Cheque</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Receipt / Voucher No
+                      </label>
+                      {!isEditPaymentFrozen && editReceiptNo && (
+                        <button
+                          type="button"
+                          onClick={() => setEditReceiptNo('')}
+                          className="text-[10px] text-rose-600 font-bold hover:underline cursor-pointer"
+                        >
+                          Clear Receipt
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={editReceiptNo}
+                      onChange={(e) => setEditReceiptNo(e.target.value)}
+                      placeholder="e.g. REC-585332"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Remarks / Justification
+                    </label>
+                    <input
+                      type="text"
+                      value={editRemarks}
+                      onChange={(e) => setEditRemarks(e.target.value)}
+                      placeholder="e.g. Corrected mistaken full payment entry"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-500"
+                    />
+                  </div>
+                </div>
+              </fieldset>
+
+              <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                {!isEditPaymentFrozen ? (
                   <button
                     type="button"
-                    onClick={() => handleEditPaidAmountChange(0)}
-                    className="text-[10px] text-rose-600 hover:text-rose-700 font-medium flex items-center gap-0.5"
-                    title="Reset to 0 (Unpaid)"
+                    onClick={() => {
+                      handleEditPaidAmountChange(0);
+                      setEditRemarks('Payment entry reset to unpaid');
+                    }}
+                    className="px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <RotateCcw className="w-3 h-3" />
-                    Reset to ₹0
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Mark Completely Unpaid
                   </button>
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={editTotalFee}
-                  value={editPaidAmount}
-                  onChange={(e) => handleEditPaidAmountChange(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-bold text-emerald-700"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Payment Status *
-                </label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as PaymentStatus)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-medium"
-                >
-                  <option value="unpaid">Unpaid (₹0 paid)</option>
-                  <option value="partial">Partially Paid</option>
-                  <option value="paid">Paid in Full (100%)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Payment Mode
-                </label>
-                <select
-                  value={editPaymentMode}
-                  onChange={(e) => setEditPaymentMode(e.target.value as PaymentMode)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                >
-                  <option value="upi">UPI / GPay / PhonePe</option>
-                  <option value="cash">Cash In-Hand</option>
-                  <option value="bank_transfer">Direct Bank Transfer / NEFT</option>
-                  <option value="cheque">Demand Draft / Cheque</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Receipt / Voucher No
-                  </label>
-                  {editReceiptNo && (
+                ) : (
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                    <Lock className="w-3.5 h-3.5" />
+                    Ledger Locked
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentToEdit(null)}
+                    className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    {isEditPaymentFrozen ? 'Close' : 'Cancel'}
+                  </button>
+                  {!isEditPaymentFrozen && (
                     <button
-                      type="button"
-                      onClick={() => setEditReceiptNo('')}
-                      className="text-[10px] text-rose-600 font-bold hover:underline cursor-pointer"
+                      type="submit"
+                      className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                     >
-                      Clear Receipt
+                      Save Payment Changes
                     </button>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={editReceiptNo}
-                  onChange={(e) => setEditReceiptNo(e.target.value)}
-                  placeholder="e.g. REC-585332"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                />
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Remarks / Justification
-                </label>
-                <input
-                  type="text"
-                  value={editRemarks}
-                  onChange={(e) => setEditRemarks(e.target.value)}
-                  placeholder="e.g. Corrected mistaken full payment entry"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  handleEditPaidAmountChange(0);
-                  setEditRemarks('Payment entry reset to unpaid');
-                }}
-                className="px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Mark Completely Unpaid
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentToEdit(null)}
-                  className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
-                >
-                  Save Payment Changes
-                </button>
-              </div>
-            </div>
-          </form>
-        </Modal>
-      )}
+            </form>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

@@ -283,6 +283,10 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
   // Handle Payment Submit
   const handleRecordPayment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFrozen) {
+      alert('Cohort is frozen. Payment modifications and fee recordings are locked.');
+      return;
+    }
     if (!paymentData.student_id || paymentData.amount <= 0) return;
 
     recordPayment({
@@ -363,7 +367,7 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
               <div>
                 <p className="font-bold text-cyan-950">Cohort is Locked & Frozen</p>
                 <p className="text-[11px] text-cyan-800 mt-0.5">
-                  All capstone milestones, tasks, and attendance marking are completely locked in read-only mode until unfrozen.
+                  All capstone milestones, tasks, attendance marking, and student fee ledgers are completely locked in read-only mode until unfrozen.
                 </p>
               </div>
             </div>
@@ -837,25 +841,35 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
               </div>
 
               {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
-                <button
-                  onClick={() => {
-                    const firstStudent = groupMembers[0];
-                    const existing = payments.find(p => p.student_id === firstStudent?.id);
-                    setPaymentData({
-                      student_id: firstStudent?.id || '',
-                      amount: existing ? existing.balance_amount : 1000,
-                      total_fee: existing ? existing.total_fee : 5000,
-                      payment_mode: 'upi',
-                      receipt_no: `REC-${Date.now().toString().slice(-6)}`,
-                      remarks: ''
-                    });
-                    setShowPaymentModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Record Payment
-                </button>
+                isFrozen ? (
+                  <span
+                    title="Cohort is frozen: Payments and fee ledgers are locked"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-xs font-semibold cursor-not-allowed border border-slate-200"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                    Record Payment (Locked)
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => {
+                      const firstStudent = groupMembers[0];
+                      const existing = payments.find(p => p.student_id === firstStudent?.id);
+                      setPaymentData({
+                        student_id: firstStudent?.id || '',
+                        amount: existing ? existing.balance_amount : 1000,
+                        total_fee: existing ? existing.total_fee : 5000,
+                        payment_mode: 'upi',
+                        receipt_no: `REC-${Date.now().toString().slice(-6)}`,
+                        remarks: ''
+                      });
+                      setShowPaymentModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Record Payment
+                  </button>
+                )
               )}
             </div>
 
@@ -868,7 +882,15 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
                 groupPayments.map((p) => (
                   <div key={p.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50 text-xs">
                     <div>
-                      <span className="font-bold text-slate-900 text-sm">{p.student?.full_name}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 text-sm">{p.student?.full_name}</span>
+                        {(isFrozen || p.is_frozen) && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 flex items-center gap-1">
+                            <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                            Frozen
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                         {p.student?.student_reg_no} • Receipt: {p.receipt_no || 'Pending'} • Mode: {p.payment_mode?.toUpperCase() || 'UPI'}
                       </p>

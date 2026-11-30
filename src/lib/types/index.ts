@@ -439,6 +439,7 @@ export interface StudentPayment {
   receipt_no?: string;
   remarks?: string;
   transactions?: PaymentTransaction[];
+  is_frozen?: boolean;
   created_at: string;
   updated_at: string;
   student?: Student;
