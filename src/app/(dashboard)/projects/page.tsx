@@ -97,8 +97,8 @@ export default function ProjectsPage() {
     };
 
     // Auto-update status suggestion based on phase progression
-    let newStatus = editForm.status;
-    const allDone = nextPhases.planning && nextPhases.design && nextPhases.development && nextPhases.testing;
+    const allDone = Boolean(nextPhases.planning && nextPhases.design && nextPhases.development && nextPhases.testing);
+    let newStatus: ProjectStatus = editForm.status;
     if (allDone) {
       newStatus = 'completed';
     } else if (nextPhases.testing) {
@@ -109,15 +109,26 @@ export default function ProjectsPage() {
       newStatus = 'design';
     } else if (nextPhases.planning) {
       newStatus = 'planning';
+    } else {
+      // All phases unchecked: revert status back to planning
+      newStatus = 'planning';
     }
+
+    const projectTasks = tasks.filter(t => t.project_id === projectToEdit?.id || (projectToEdit?.group_id && t.group_id === projectToEdit.group_id));
+    const newComputed = allDone ? 100 : calculateComputedProgress(
+      [],
+      projectTasks,
+      editForm.presentations,
+      nextPhases,
+      newStatus
+    );
 
     setEditForm({
       ...editForm,
       lifecycle_phases: nextPhases,
       status: newStatus,
-      // Automatically disable manual override when all 4 are completed so it reflects 100%
-      manual_progress_override: allDone ? false : editForm.manual_progress_override,
-      progress_percentage: allDone ? 100 : editForm.progress_percentage
+      manual_progress_override: false,
+      progress_percentage: allDone ? 100 : newComputed
     });
   };
 
@@ -184,19 +195,23 @@ export default function ProjectsPage() {
         editForm.lifecycle_phases?.development &&
         editForm.lifecycle_phases?.testing
       );
-      const isCompleted = editForm.status === 'completed' || allPhasesDone;
+      
+      const finalStatus: ProjectStatus = allPhasesDone
+        ? 'completed'
+        : (editForm.status === 'completed' ? 'planning' : editForm.status);
+      const isCompleted = finalStatus === 'completed';
 
+      const projectTasks = tasks.filter(t => t.project_id === projectToEdit.id || (projectToEdit.group_id && t.group_id === projectToEdit.group_id));
       const computed = isCompleted ? 100 : calculateComputedProgress(
         [],
-        tasks.filter(t => t.project_id === projectToEdit.id || (projectToEdit.group_id && t.group_id === projectToEdit.group_id)),
+        projectTasks,
         editForm.presentations,
         editForm.lifecycle_phases,
-        editForm.status
+        finalStatus
       );
 
       const overrideActive = isCompleted ? false : editForm.manual_progress_override;
       const finalProgress = isCompleted ? 100 : (overrideActive ? editForm.progress_percentage : computed);
-      const finalStatus = isCompleted ? 'completed' : editForm.status;
 
       updateProject(projectToEdit.id, {
         title: editForm.title.trim() || projectToEdit.title,
@@ -307,7 +322,7 @@ export default function ProjectsPage() {
                     </div>
 
                     <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                      {project.title}
+                      {project.title || group?.project_title || group?.name || 'Project'}
                     </h2>
 
                     {/* Under project name near group show the staff in charge */}
@@ -705,11 +720,23 @@ export default function ProjectsPage() {
                     onChange={(e) => {
                       const nextStatus = e.target.value as ProjectStatus;
                       const isComp = nextStatus === 'completed';
+                      const projectTasks = tasks.filter(t => t.project_id === projectToEdit.id || (projectToEdit.group_id && t.group_id === projectToEdit.group_id));
+                      const nextPhases = isComp
+                        ? { planning: true, design: true, development: true, testing: true }
+                        : editForm.lifecycle_phases;
+                      const nextComputed = isComp ? 100 : calculateComputedProgress(
+                        [],
+                        projectTasks,
+                        editForm.presentations,
+                        nextPhases,
+                        nextStatus
+                      );
                       setEditForm({
                         ...editForm,
                         status: nextStatus,
-                        manual_progress_override: isComp ? false : editForm.manual_progress_override,
-                        progress_percentage: isComp ? 100 : editForm.progress_percentage
+                        lifecycle_phases: nextPhases,
+                        manual_progress_override: false,
+                        progress_percentage: nextComputed
                       });
                     }}
                     className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white font-medium"
@@ -733,18 +760,20 @@ export default function ProjectsPage() {
                       max={100}
                       disabled={
                         !editForm.manual_progress_override ||
-                        editForm.status === 'completed' ||
-                        (editForm.lifecycle_phases.planning &&
+                        Boolean(
+                          editForm.lifecycle_phases.planning &&
                           editForm.lifecycle_phases.design &&
                           editForm.lifecycle_phases.development &&
-                          editForm.lifecycle_phases.testing)
+                          editForm.lifecycle_phases.testing
+                        )
                       }
                       value={
-                        (editForm.status === 'completed' ||
-                          (editForm.lifecycle_phases.planning &&
-                            editForm.lifecycle_phases.design &&
-                            editForm.lifecycle_phases.development &&
-                            editForm.lifecycle_phases.testing))
+                        Boolean(
+                          editForm.lifecycle_phases.planning &&
+                          editForm.lifecycle_phases.design &&
+                          editForm.lifecycle_phases.development &&
+                          editForm.lifecycle_phases.testing
+                        )
                           ? 100
                           : (editForm.manual_progress_override
                             ? editForm.progress_percentage
@@ -760,11 +789,10 @@ export default function ProjectsPage() {
                       className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs disabled:bg-emerald-50 disabled:text-emerald-800 disabled:font-bold"
                     />
                     {!(
-                      editForm.status === 'completed' ||
-                      (editForm.lifecycle_phases.planning &&
-                        editForm.lifecycle_phases.design &&
-                        editForm.lifecycle_phases.development &&
-                        editForm.lifecycle_phases.testing)
+                      editForm.lifecycle_phases.planning &&
+                      editForm.lifecycle_phases.design &&
+                      editForm.lifecycle_phases.development &&
+                      editForm.lifecycle_phases.testing
                     ) && (
                       <label className="flex items-center gap-1 text-[11px] text-slate-600 whitespace-nowrap cursor-pointer">
                         <input
@@ -777,11 +805,12 @@ export default function ProjectsPage() {
                       </label>
                     )}
                   </div>
-                  {(editForm.status === 'completed' ||
-                    (editForm.lifecycle_phases.planning &&
-                      editForm.lifecycle_phases.design &&
-                      editForm.lifecycle_phases.development &&
-                      editForm.lifecycle_phases.testing)) ? (
+                  {Boolean(
+                    editForm.lifecycle_phases.planning &&
+                    editForm.lifecycle_phases.design &&
+                    editForm.lifecycle_phases.development &&
+                    editForm.lifecycle_phases.testing
+                  ) ? (
                     <p className="text-[10px] text-emerald-600 font-semibold mt-0.5">
                       ✓ Completed projects and verified 4-phase lifecycles are officially locked at 100% velocity.
                     </p>

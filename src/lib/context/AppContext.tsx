@@ -660,7 +660,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const pMilestones = ms.filter(m => m && m.project_id === p.id);
       const pTasks = tsks.filter(t => t && (t.project_id === p.id || (p.group_id && t.group_id === p.group_id)));
 
+      // Resolve title: project title if explicitly set, otherwise group project title, otherwise group name
+      const resolvedTitle = (p.title && p.title.trim())
+        ? p.title.trim()
+        : (group?.project_title && group.project_title.trim())
+          ? group.project_title.trim()
+          : (group?.name || 'Project');
+
       // Check if all 4 lifecycle phases are verified
+      const hasPhasesDefined = Boolean(p.lifecycle_phases);
       const allPhasesDone = Boolean(
         p.lifecycle_phases?.planning &&
         p.lifecycle_phases?.design &&
@@ -675,8 +683,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let status = p.status;
       let manualOverride = p.manual_progress_override;
 
-      // Only force 100% if status is completed AND all tasks are actually completed
-      if ((status === 'completed' || allPhasesDone) && !hasOpenTasks) {
+      // If status was marked completed but lifecycle phases are NOT all done, heal status
+      if (status === 'completed' && hasPhasesDefined && !allPhasesDone) {
+        if (p.lifecycle_phases?.testing) status = 'testing';
+        else if (p.lifecycle_phases?.development) status = 'development';
+        else if (p.lifecycle_phases?.design) status = 'design';
+        else status = 'planning';
+      }
+
+      // Only force 100% if status is completed AND all tasks are actually completed AND (no phases defined or all phases done)
+      if (status === 'completed' && (!hasPhasesDefined || allPhasesDone) && !hasOpenTasks) {
         progress = 100;
         status = 'completed';
         manualOverride = false;
@@ -686,9 +702,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           pTasks,
           p.presentations,
           p.lifecycle_phases,
-          status === 'completed' && hasOpenTasks ? 'in_progress' : p.status
+          status
         );
-        if (progress === 100 && !hasOpenTasks) {
+        if (progress === 100 && (!hasPhasesDefined || allPhasesDone) && !hasOpenTasks) {
           status = 'completed';
         } else if (hasOpenTasks && status === 'completed') {
           status = 'in_progress';
@@ -697,6 +713,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return {
         ...p,
+        title: resolvedTitle,
         progress_percentage: progress,
         status,
         manual_progress_override: manualOverride,
@@ -1312,11 +1329,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       // Automatically initialize project for this group
       const newProjectId = generateUUID();
+      const projectTitle = (data.project_title && data.project_title.trim())
+        ? data.project_title.trim()
+        : data.name.trim();
+
       const newProject: Project = {
         id: newProjectId,
         group_id: newGroupId,
         project_code: `PRJ-${data.group_code}`,
-        title: data.project_title || `${data.name} Project`,
+        title: projectTitle,
         topic: 'Full-Stack Software Development',
         description: `Academic capstone project assigned to ${data.name}.`,
         technologies: ['Next.js', 'PostgreSQL', 'Tailwind CSS'],
@@ -1326,6 +1347,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         status: 'planning',
         manual_progress_override: false,
         progress_percentage: 0,
+        lifecycle_phases: {
+          planning: false,
+          design: false,
+          development: false,
+          testing: false
+        },
+        presentations: [],
         created_at: now,
         updated_at: now
       };
@@ -1369,6 +1397,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       cloudUpsert('groups', updated, ['college', 'course', 'mentor', 'leader', 'members', 'project']);
       return updated;
     }));
+
+    // Keep associated project title synchronized
+    if (updates.project_title !== undefined || updates.name !== undefined) {
+      setProjects(prev => prev.map(p => {
+        if (p.group_id !== id) return p;
+        const groupObj = groups.find(g => g.id === id);
+        const nextTitle = (updates.project_title && updates.project_title.trim())
+          ? updates.project_title.trim()
+          : (updates.name && updates.name.trim())
+            ? updates.name.trim()
+            : (groupObj?.project_title || groupObj?.name || p.title);
+        const updatedProj = { ...p, title: nextTitle, updated_at: now };
+        cloudUpsert('projects', updatedProj, ['group', 'mentor', 'milestones', 'tasks']);
+        return updatedProj;
+      }));
+    }
 
     if (sanitizedMemberIds !== undefined) {
       // Sync student group assignments: unassign removed students, assign newly included
@@ -1625,6 +1669,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setProjects(prev => prev.map(p => {
       if (p.id !== id) return p;
       const updated = { ...p, ...updates, updated_at: new Date().toISOString() };
+      const hasPhasesDefined = Boolean(updated.lifecycle_phases);
       const allPhasesDone = Boolean(
         updated.lifecycle_phases?.planning &&
         updated.lifecycle_phases?.design &&
@@ -1636,7 +1681,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const pTasks = tasks.filter(t => t.project_id === id || (updated.group_id && t.group_id === updated.group_id));
       const hasOpenTasks = pTasks.some(t => t && t.status !== 'completed');
 
-      if ((updated.status === 'completed' || allPhasesDone) && !hasOpenTasks) {
+      // If status was marked completed but lifecycle phases are NOT all done, heal status
+      if (updated.status === 'completed' && hasPhasesDefined && !allPhasesDone) {
+        if (updated.lifecycle_phases?.testing) updated.status = 'testing';
+        else if (updated.lifecycle_phases?.development) updated.status = 'development';
+        else if (updated.lifecycle_phases?.design) updated.status = 'design';
+        else updated.status = 'planning';
+      }
+
+      if (updated.status === 'completed' && (!hasPhasesDefined || allPhasesDone) && !hasOpenTasks) {
         updated.progress_percentage = 100;
         updated.status = 'completed';
         updated.manual_progress_override = false;
@@ -1646,9 +1699,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           pTasks,
           updated.presentations,
           updated.lifecycle_phases,
-          updated.status === 'completed' && hasOpenTasks ? 'in_progress' : updated.status
+          updated.status
         );
-        if (updated.progress_percentage === 100 && !hasOpenTasks) {
+        if (updated.progress_percentage === 100 && (!hasPhasesDefined || allPhasesDone) && !hasOpenTasks) {
           updated.status = 'completed';
         } else if (hasOpenTasks && updated.status === 'completed') {
           updated.status = 'in_progress';

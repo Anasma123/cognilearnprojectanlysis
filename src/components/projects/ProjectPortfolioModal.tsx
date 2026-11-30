@@ -218,16 +218,10 @@ export function ProjectPortfolioModal({ isOpen, onClose, project }: ProjectPortf
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(project.presentations || []).length === 0 ? (
-                  <tr className="hover:bg-slate-50/60">
-                    <td className="py-2 px-3 font-bold text-slate-700">Round 1</td>
-                    <td className="py-2 px-3 font-semibold text-slate-800">Dissertation Synopsis Defense</td>
-                    <td className="py-2 px-3 text-slate-500">{formatDateIndian(project.start_date)}</td>
-                    <td className="py-2 px-3">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        COMPLETED
-                      </span>
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-slate-400 text-xs">
+                      No presentation or defense review rounds recorded yet.
                     </td>
-                    <td className="py-2 px-3 text-slate-600">Initial proposal and architecture requirements approved.</td>
                   </tr>
                 ) : (
                   (project.presentations || []).map((p, idx) => (

@@ -937,7 +937,7 @@ export function generateFinalProjectReportPdf(
   autoTable(doc, {
     startY: currentY + 3,
     head: [['Round', 'Presentation Title', 'Date', 'Status', 'Committee Feedback']],
-    body: presRows.length > 0 ? presRows : [['Round 1', 'Dissertation Synopsis Review', formatDateIndian(project.start_date), 'COMPLETED', 'Initial proposal and system requirements approved']],
+    body: presRows.length > 0 ? presRows : [['-', 'No presentation or defense rounds recorded yet', '-', '-', '-']],
     theme: 'grid',
     headStyles: { fillColor: PRIMARY_COLOR, textColor: 255 },
     styles: { fontSize: 7.5, overflow: 'linebreak' },

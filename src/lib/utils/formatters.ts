@@ -62,10 +62,6 @@ export function calculateComputedProgress(
   const openTasks = totalTasks > 0 ? tasks.filter(t => t && t.status !== 'completed') : [];
   const hasOpenTasks = openTasks.length > 0;
 
-  if (normStatus === 'completed' && !hasOpenTasks) {
-    return 100;
-  }
-
   // 2. Lifecycle Phases (planning, design, development, testing)
   const phases = lifecyclePhases || {};
   const phaseFlags = [
@@ -75,6 +71,14 @@ export function calculateComputedProgress(
     Boolean(phases.testing)
   ];
   const completedPhasesCount = phaseFlags.filter(Boolean).length;
+  const hasPhasesDefined = lifecyclePhases !== undefined && lifecyclePhases !== null;
+  const allPhasesDone = completedPhasesCount === 4;
+
+  // Only 100% if explicitly completed AND no open tasks AND (no phases defined or all 4 phases verified)
+  if (normStatus === 'completed' && !hasOpenTasks && (!hasPhasesDefined || allPhasesDone)) {
+    return 100;
+  }
+
   const phaseScore = completedPhasesCount * 25; // 0, 25, 50, 75, 100
 
   // 3. Milestones Calculation (Completed = 100%, In Progress = 50%)
@@ -162,21 +166,21 @@ export function calculateComputedProgress(
   // 6. Objective Blended Progress Calculation
   let computed = 0;
 
-  if (hasTasks && phaseScore > 0) {
+  if (hasTasks && hasPhasesDefined) {
     // Both verified lifecycle phases and priority-weighted tasks are active
     if (hasPresentations) {
       computed = phaseScore * 0.45 + taskScore * 0.45 + presScore * 0.10;
     } else {
       computed = phaseScore * 0.50 + taskScore * 0.50;
     }
-  } else if (!hasTasks && phaseScore > 0) {
-    // Verified lifecycle phases drive progress directly
+  } else if (!hasTasks && hasPhasesDefined) {
+    // Verified lifecycle phases drive progress directly (0%, 25%, 50%, 75%, 100%)
     if (hasPresentations) {
       computed = phaseScore * 0.85 + presScore * 0.15;
     } else {
       computed = phaseScore;
     }
-  } else if (hasTasks && phaseScore === 0) {
+  } else if (hasTasks && !hasPhasesDefined) {
     // Tasks drive progress
     if (hasPresentations) {
       computed = taskScore * 0.85 + presScore * 0.15;
@@ -184,7 +188,7 @@ export function calculateComputedProgress(
       computed = taskScore;
     }
   } else {
-    // Initial stage: estimate based on lifecycle status
+    // Initial stage: estimate based on lifecycle status for projects without phases/tasks
     if (hasPresentations) {
       computed = presScore;
     } else {
@@ -192,7 +196,7 @@ export function calculateComputedProgress(
         case 'design': computed = 25; break;
         case 'develop': case 'development': case 'in_progress': computed = 50; break;
         case 'test': case 'testing': computed = 75; break;
-        default: computed = 15; break;
+        default: computed = 0; break;
       }
     }
   }
