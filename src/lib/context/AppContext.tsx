@@ -1590,22 +1590,69 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updatePayment = (id: string, updates: Partial<StudentPayment>) => {
     lastLocalEditTime.current = Date.now();
+    const now = new Date().toISOString();
+    let affectedStudentId: string | undefined;
+    let finalStudentUpdates: Partial<Student> | undefined;
+
     setPayments(prev => prev.map(p => {
       if (p.id !== id) return p;
-      const updated = { ...p, ...updates, updated_at: new Date().toISOString() };
+      affectedStudentId = p.student_id;
+      const totalFee = updates.total_fee !== undefined ? Number(updates.total_fee) : p.total_fee;
+      const paidAmount = updates.paid_amount !== undefined ? Number(updates.paid_amount) : p.paid_amount;
+      const balanceAmount = Math.max(0, totalFee - paidAmount);
+      const computedStatus: PaymentStatus = updates.status || (balanceAmount <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid');
+
+      const updated = {
+        ...p,
+        ...updates,
+        total_fee: totalFee,
+        paid_amount: paidAmount,
+        balance_amount: balanceAmount,
+        status: computedStatus,
+        updated_at: now
+      };
+      finalStudentUpdates = {
+        total_fee: totalFee,
+        paid_amount: paidAmount,
+        payment_status: computedStatus
+      };
       cloudUpsert('student_payments', updated, ['student', 'group']);
       return updated;
     }));
+
+    if (affectedStudentId && finalStudentUpdates) {
+      setStudents(prev => prev.map(s => {
+        if (s.id !== affectedStudentId) return s;
+        const updatedStudent = { ...s, ...finalStudentUpdates, updated_at: now };
+        cloudUpsert('students', updatedStudent, ['college', 'course', 'group']);
+        return updatedStudent;
+      }));
+    }
+
     logActivity('PAYMENT_UPDATED', 'payment', `Updated fee ledger record`, id);
   };
 
   const deletePayment = (id: string) => {
     lastLocalEditTime.current = Date.now();
+    const now = new Date().toISOString();
     const toDelete = payments.find(p => p.id === id);
     setPayments(prev => prev.filter(p => p.id !== id));
     markDeleted(id);
     cloudDelete('student_payments', id);
+
+    // Also reset student's paid_amount and payment_status to unpaid
     if (toDelete) {
+      setStudents(prev => prev.map(s => {
+        if (s.id !== toDelete.student_id) return s;
+        const updatedStudent: Student = {
+          ...s,
+          paid_amount: 0,
+          payment_status: 'unpaid',
+          updated_at: now
+        };
+        cloudUpsert('students', updatedStudent, ['college', 'course', 'group']);
+        return updatedStudent;
+      }));
       logActivity('PAYMENT_DELETED', 'payment', `Deleted fee ledger record (${toDelete.receipt_no || id})`, id);
     }
   };
