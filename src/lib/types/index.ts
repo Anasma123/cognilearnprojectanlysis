@@ -101,7 +101,7 @@ export interface Mentor {
   updated_at: string;
 }
 
-export type StudentStatus = 'active' | 'completed' | 'dropped' | 'on_leave';
+export type StudentStatus = 'active' | 'completed' | 'dropped' | 'on_leave' | 'frozen';
 
 export interface Student {
   id: string;

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
 import { Student, StudentStatus } from '@/lib/types';
 import { useApp } from '@/lib/context/AppContext';
-import { Plus, Building2, BookOpen } from 'lucide-react';
+import { Plus, Building2, BookOpen, Snowflake, Lock } from 'lucide-react';
 
 interface StudentModalProps {
   isOpen: boolean;
@@ -13,7 +13,16 @@ interface StudentModalProps {
 }
 
 export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalProps) {
-  const { colleges, courses, groups, students, addStudent, updateStudent, addCollege, addCourse, currentUser } = useApp();
+  const { colleges, courses, groups, students, addStudent, updateStudent, addCollege, addCourse, currentUser, isStudentFrozen, isGroupFrozen } = useApp();
+
+  const isEditingFrozenStudent = Boolean(
+    studentToEdit && (
+      studentToEdit.is_frozen ||
+      studentToEdit.status === 'frozen' ||
+      isStudentFrozen(studentToEdit.id) ||
+      (studentToEdit.group_id && isGroupFrozen(studentToEdit.group_id))
+    )
+  );
 
   // Helper to compute next unique sequential student ID: 1, 2, 3...
   const computeNextStudentId = () => {
@@ -108,6 +117,10 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isEditingFrozenStudent) {
+      alert('This student belongs to a frozen cohort and cannot be modified.');
+      return;
+    }
     if (!formData.full_name || !formData.email) {
       alert('Please fill student name and email');
       return;
@@ -154,11 +167,19 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={studentToEdit ? 'Edit Student Profile' : 'Enroll New Academic Student'}
-      subtitle="Sequential ID, College Affiliation & Fee Configuration"
+      title={studentToEdit ? (isEditingFrozenStudent ? 'Student Profile (❄️ Cohort Frozen)' : 'Edit Student Profile') : 'Enroll New Academic Student'}
+      subtitle={isEditingFrozenStudent ? 'Cohort is currently frozen. Profile is locked in read-only mode.' : 'Sequential ID, College Affiliation & Fee Configuration'}
       maxWidth="3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {isEditingFrozenStudent && (
+          <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-lg flex items-center gap-2.5 text-xs text-cyan-800 font-medium">
+            <Snowflake className="w-4 h-4 text-cyan-600 shrink-0" />
+            <span>This student belongs to a frozen cohort. Academic details and membership are locked in read-only mode until unfrozen.</span>
+          </div>
+        )}
+
+        <fieldset disabled={isEditingFrozenStudent} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Sequential Student ID */}
           <div>
@@ -374,10 +395,12 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
             </label>
             <select
               value={formData.status}
+              disabled={isEditingFrozenStudent}
               onChange={(e) => setFormData({ ...formData, status: e.target.value as StudentStatus })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white disabled:bg-slate-50 disabled:text-slate-500"
             >
               <option value="active">Active</option>
+              <option value="frozen">Frozen (❄️ Cohort Locked)</option>
               <option value="completed">Completed</option>
               <option value="on_leave">On Leave</option>
               <option value="dropped">Dropped</option>
@@ -424,22 +447,25 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
             placeholder="Special project skills, observations..."
           />
         </div>
+        </fieldset>
 
         {/* Buttons */}
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors"
+            className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            Cancel
+            {isEditingFrozenStudent ? 'Close' : 'Cancel'}
           </button>
-          <button
-            type="submit"
-            className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
-          >
-            {studentToEdit ? 'Save Changes' : 'Enroll Student'}
-          </button>
+          {!isEditingFrozenStudent && (
+            <button
+              type="submit"
+              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              {studentToEdit ? 'Save Changes' : 'Enroll Student'}
+            </button>
+          )}
         </div>
       </form>
     </Modal>

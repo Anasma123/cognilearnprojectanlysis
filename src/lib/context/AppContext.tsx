@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useRef,
 import {
   UserProfile,
   Student,
+  StudentStatus,
   Group,
   Project,
   ProjectMilestone,
@@ -687,10 +688,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const college = clgs.find(c => c && c.id === s.college_id);
       const course = crss.find(c => c && c.id === s.course_id);
       const group = validGroupId ? grps.find(g => g && g.id === validGroupId) : undefined;
-      const isFrozen = Boolean(s.is_frozen || group?.is_frozen || group?.status === 'frozen');
-      return { ...s, group_id: validGroupId, college, course, group, is_frozen: isFrozen };
+      const isFrozen = Boolean(s.is_frozen || isGroupFrozen(validGroupId));
+      const status: StudentStatus = isFrozen ? 'frozen' : (s.status === 'frozen' ? 'active' : s.status);
+      return { ...s, group_id: validGroupId, college, course, group, is_frozen: isFrozen, status };
     }).filter(Boolean) as Student[];
-  }, [students, colleges, courses, groups]);
+  }, [students, colleges, courses, groups, isGroupFrozen]);
 
   // Dynamic project progress & relation synchronization
   const enrichedProjects = useMemo(() => {
@@ -1250,6 +1252,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateStudent = (id: string, updates: Partial<Student>) => {
     lastLocalEditTime.current = Date.now();
     const existing = students.find(s => s.id === id);
+    if (existing && isStudentFrozen(id) && updates.is_frozen === undefined) {
+      alert('This student belongs to a frozen cohort. Unfreeze the group first before modifying student records.');
+      return;
+    }
     const oldGroupId = existing?.group_id;
     const newGroupId = updates.group_id;
 
@@ -1293,6 +1299,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteStudent = (id: string) => {
+    if (isStudentFrozen(id)) {
+      alert('Cannot delete a student belonging to a frozen cohort. Unfreeze the group first.');
+      return;
+    }
     markDeleted(id);
     const target = students.find(s => s.id === id);
 

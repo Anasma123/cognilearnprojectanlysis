@@ -22,12 +22,14 @@ import {
   Mail,
   Phone,
   Building,
-  Users
+  Users,
+  Snowflake,
+  Lock
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 
 export default function StudentsPage() {
-  const { students, deleteStudent, colleges, courses, groups, projects, payments, attendance, tasks, staffMembers, currentUser } = useApp();
+  const { students, deleteStudent, colleges, courses, groups, projects, payments, attendance, tasks, staffMembers, currentUser, isStudentFrozen, isGroupFrozen } = useApp();
 
   const handleDownloadStudentPdf = (st: Student) => {
     const grp = groups.find(g => g.id === st.group_id) || st.group;
@@ -185,6 +187,7 @@ export default function StudentsPage() {
             >
               <option value="ALL">All Statuses</option>
               <option value="active">Active</option>
+              <option value="frozen">Frozen ❄️</option>
               <option value="completed">Completed</option>
               <option value="on_leave">On Leave</option>
               <option value="dropped">Dropped</option>
@@ -227,7 +230,18 @@ export default function StudentsPage() {
                           className="w-9 h-9 rounded-full object-cover ring-1 ring-slate-200"
                         />
                         <div>
-                          <p className="font-bold text-slate-900 text-sm">{student.full_name}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-bold text-slate-900 text-sm">{student.full_name}</p>
+                            {student.status === 'frozen' && (
+                              <span
+                                title="Cohort is frozen"
+                                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 flex items-center gap-0.5"
+                              >
+                                <Snowflake className="w-2.5 h-2.5 text-cyan-600" />
+                                Frozen
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-slate-500 flex items-center gap-1">
                             <Mail className="w-3 h-3 text-slate-400" />
                             {student.email}
@@ -299,20 +313,39 @@ export default function StudentsPage() {
                         </button>
                         {(currentUser?.role === 'admin' || currentUser?.role === 'staff') && (
                           <>
-                            <button
-                              onClick={() => { setStudentToEdit(student); setShowAddModal(true); }}
-                              title="Edit Student"
-                              className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => setStudentToDelete(student)}
-                              title="Delete Student"
-                              className="p-1.5 rounded-md hover:bg-rose-50 text-rose-600"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {student.status === 'frozen' ? (
+                              <button
+                                onClick={() => { setStudentToEdit(student); setShowAddModal(true); }}
+                                title="View Student (Cohort Frozen - Read Only)"
+                                className="p-1.5 rounded-md hover:bg-cyan-50 text-cyan-600"
+                              >
+                                <Lock className="w-4 h-4" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => { setStudentToEdit(student); setShowAddModal(true); }}
+                                title="Edit Student"
+                                className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )}
+                            {student.status === 'frozen' ? (
+                              <span
+                                title="Cannot delete student in a frozen cohort"
+                                className="p-1.5 text-slate-300 cursor-not-allowed"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => setStudentToDelete(student)}
+                                title="Delete Student"
+                                className="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </>
                         )}
                       </div>

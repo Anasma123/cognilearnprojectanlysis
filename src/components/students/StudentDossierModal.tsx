@@ -21,7 +21,8 @@ import {
   FolderKanban,
   UserCheck,
   CreditCard,
-  Check
+  Check,
+  Snowflake
 } from 'lucide-react';
 
 interface StudentDossierModalProps {
@@ -77,6 +78,24 @@ export function StudentDossierModal({ isOpen, onClose, student }: StudentDossier
       maxWidth="3xl"
     >
       <div className="space-y-6 max-h-[80vh] overflow-y-auto pr-1">
+        {/* Frozen Alert Banner */}
+        {student.status === 'frozen' && (
+          <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-xl flex items-center justify-between gap-3 text-xs text-cyan-900 shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <Snowflake className="w-4 h-4 text-cyan-600 shrink-0 animate-spin" style={{ animationDuration: '8s' }} />
+              <div>
+                <p className="font-bold text-cyan-950">Cohort is Locked & Frozen</p>
+                <p className="text-[11px] text-cyan-800 mt-0.5">
+                  This student's project cohort is currently frozen. Academic records and fee ledger are completely locked until unfrozen.
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-cyan-100 text-cyan-800 font-bold text-[10px] border border-cyan-300 shrink-0">
+              ❄️ FROZEN
+            </span>
+          </div>
+        )}
+
         {/* Top Profile Card */}
         <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
