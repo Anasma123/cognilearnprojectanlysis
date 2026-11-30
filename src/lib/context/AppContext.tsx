@@ -140,6 +140,7 @@ interface AppContextType {
   // Attendance Actions
   markAttendanceBatch: (records: Omit<AttendanceRecord, 'id' | 'created_at' | 'updated_at'>[]) => void;
   updateAttendance: (id: string, status: AttendanceRecord['status'], remarks?: string) => void;
+  deleteAttendance: (id: string) => void;
 
   // Document Actions
   uploadDocument: (doc: Omit<ProjectDocument, 'id' | 'created_at'>) => void;
@@ -667,6 +668,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? group.project_title.trim()
           : (group?.name || 'Project');
 
+      // Resolve description: if default template, keep it synced with current group name
+      let resolvedDescription = p.description;
+      if (group?.name) {
+        if (!resolvedDescription || /^Academic capstone project assigned to .*\.?$/i.test(resolvedDescription.trim())) {
+          resolvedDescription = `Academic capstone project assigned to ${group.name}.`;
+        }
+      }
+
       // Check if all 4 lifecycle phases are verified
       const hasPhasesDefined = Boolean(p.lifecycle_phases);
       const allPhasesDone = Boolean(
@@ -714,6 +723,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return {
         ...p,
         title: resolvedTitle,
+        description: resolvedDescription,
         progress_percentage: progress,
         status,
         manual_progress_override: manualOverride,
@@ -1408,7 +1418,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : (updates.name && updates.name.trim())
             ? updates.name.trim()
             : (groupObj?.project_title || groupObj?.name || p.title);
-        const updatedProj = { ...p, title: nextTitle, updated_at: now };
+        const nextDesc = (!p.description || /^Academic capstone project assigned to .*\.?$/i.test(p.description.trim()))
+          ? `Academic capstone project assigned to ${updates.name?.trim() || groupObj?.name || 'group'}.`
+          : p.description;
+        const updatedProj = { ...p, title: nextTitle, description: nextDesc, updated_at: now };
         cloudUpsert('projects', updatedProj, ['group', 'mentor', 'milestones', 'tasks']);
         return updatedProj;
       }));
@@ -1880,6 +1893,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     logActivity('ATTENDANCE_EDITED', 'attendance', `Modified attendance record`, id);
   };
 
+  const deleteAttendance = (id: string) => {
+    lastLocalEditTime.current = Date.now();
+    markDeleted(id);
+    setAttendance(prev => prev.filter(a => a.id !== id));
+    cloudDelete('attendance', id);
+    logActivity('ATTENDANCE_DELETED', 'attendance', `Deleted attendance audit record`, id);
+  };
+
   // Document Actions
   const uploadDocument = (data: Omit<ProjectDocument, 'id' | 'created_at'>) => {
     lastLocalEditTime.current = Date.now();
@@ -2084,6 +2105,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         reviewWeeklyReport,
         markAttendanceBatch,
         updateAttendance,
+        deleteAttendance,
         uploadDocument,
         deleteDocument,
         saveEvaluation,
