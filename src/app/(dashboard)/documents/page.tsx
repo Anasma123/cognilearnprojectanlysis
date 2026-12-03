@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { useApp } from '@/lib/context/AppContext';
 import { ProjectDocument, DocumentCategory } from '@/lib/types';
 import { formatDateIndian, formatFileSize } from '@/lib/utils/formatters';
+import { getFileFromIdb } from '@/lib/utils/fileStorage';
 import { Modal } from '@/components/ui/Modal';
 import {
   FileText,
@@ -57,8 +58,8 @@ export default function DocumentsPage() {
   };
 
   const processSelectedFile = (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      alert('File size exceeds 5 MB limit. Please select a smaller file.');
+    if (file.size > 25 * 1024 * 1024) {
+      alert('File size exceeds 25 MB limit. Please select a smaller file.');
       return;
     }
 
@@ -217,14 +218,24 @@ export default function DocumentsPage() {
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!doc.file_url || doc.file_url === '#') {
                         alert('No file attached to this document.');
                         return;
                       }
-                      if (doc.file_url.startsWith('data:')) {
+                      let resolvedUrl = doc.file_url;
+                      if (resolvedUrl.startsWith('idb://')) {
+                        const idbKey = resolvedUrl.replace('idb://', '');
+                        const stored = await getFileFromIdb(idbKey);
+                        if (!stored) {
+                          alert('File data not found in local storage.');
+                          return;
+                        }
+                        resolvedUrl = stored;
+                      }
+                      if (resolvedUrl.startsWith('data:')) {
                         try {
-                          const [header, base64] = doc.file_url.split(',');
+                          const [header, base64] = resolvedUrl.split(',');
                           const mimeMatch = header.match(/data:(.*?);/);
                           const mime = mimeMatch ? mimeMatch[1] : (doc.file_type || 'application/octet-stream');
                           const binary = atob(base64);
@@ -239,7 +250,7 @@ export default function DocumentsPage() {
                           alert('Unable to preview this file.');
                         }
                       } else {
-                        window.open(doc.file_url, '_blank', 'noopener,noreferrer');
+                        window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
                       }
                     }}
                     className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"

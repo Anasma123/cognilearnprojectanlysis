@@ -58,6 +58,7 @@ import {
   CloudDatabaseSnapshot
 } from '../supabase/syncService';
 import { calculateComputedProgress } from '../utils/formatters';
+import { saveFileToIdb, deleteFileFromIdb } from '../utils/fileStorage';
 
 interface AppContextType {
   currentUser: UserProfile;
@@ -2175,9 +2176,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Document Actions
   const uploadDocument = (data: Omit<ProjectDocument, 'id' | 'created_at'>) => {
     lastLocalEditTime.current = Date.now();
+    const docId = generateUUID();
+    let storedUrl = data.file_url;
+    if (storedUrl && storedUrl.startsWith('data:')) {
+      saveFileToIdb(docId, storedUrl);
+      storedUrl = `idb://${docId}`;
+    }
     const newDoc: ProjectDocument = {
       ...data,
-      id: generateUUID(),
+      file_url: storedUrl,
+      id: docId,
       created_at: new Date().toISOString()
     };
     setDocuments(prev => [newDoc, ...prev]);
@@ -2188,6 +2196,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteDocument = (id: string) => {
     lastLocalEditTime.current = Date.now();
     markDeleted(id);
+    deleteFileFromIdb(id);
     setDocuments(prev => prev.filter(d => d.id !== id));
     cloudDelete('project_documents', id);
     logActivity('DOCUMENT_DELETED', 'document', `Deleted document record`, id);
