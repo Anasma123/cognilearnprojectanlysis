@@ -509,7 +509,9 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
                       <div className="flex items-center gap-3">
                         <div className="text-right">
                           <span className="px-2.5 py-1 rounded bg-blue-50 text-blue-700 font-semibold block">
-                            {member.assigned_role}
+                            {isExperienceship && member.assigned_role?.toLowerCase().includes('leader')
+                              ? 'Batch Member'
+                              : member.assigned_role}
                           </span>
                           <span className="text-[10px] text-slate-400 mt-0.5 block">
                             Fee Status: {memberPayment?.status.toUpperCase() || 'PAID'}
