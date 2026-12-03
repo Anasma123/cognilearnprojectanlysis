@@ -397,7 +397,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>(() => loadFromStorage('cognilearn_weekly', initialWeeklyReports));
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => loadFromStorage('cognilearn_attendance', initialAttendance));
   const [evaluations, setEvaluations] = useState<Evaluation[]>(initialEvaluations);
-  const [documents, setDocuments] = useState<ProjectDocument[]>(initialDocuments);
+  const [documents, setDocuments] = useState<ProjectDocument[]>(() => loadFromStorage('cognilearn_documents', initialDocuments));
   const [notifications, setNotifications] = useState<AppNotification[]>(initialNotifications);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(initialActivityLogs);
   const [payments, setPayments] = useState<StudentPayment[]>(() => loadFromStorage('cognilearn_payments', initialPayments));
@@ -408,6 +408,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage('cognilearn_courses', courses); }, [courses]);
   useEffect(() => { saveToStorage('cognilearn_students', students); }, [students]);
   useEffect(() => { saveToStorage('cognilearn_groups', groups); }, [groups]);
+  useEffect(() => { saveToStorage('cognilearn_documents', documents); }, [documents]);
   useEffect(() => { saveToStorage('cognilearn_projects', projects); }, [projects]);
   useEffect(() => { saveToStorage('cognilearn_milestones', milestones); }, [milestones]);
   useEffect(() => { saveToStorage('cognilearn_tasks', tasks); }, [tasks]);
