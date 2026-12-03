@@ -232,7 +232,9 @@ export default function WeeklyProgressPage() {
             .join(', ') || 'PLANNING'
         : (prj?.status || 'PLANNING').toUpperCase();
 
-      const aiSummary = `Cohort ${grp.name} is operating at ${progress}% progress velocity in ${stageInfo.currentStageShort}. Team attendance is ${attendanceRate}% with ${completedTasks}/${filteredTasks.length || 1} deliverables completed. Next target: ${stageInfo.nextStageShort}.`;
+      const aiSummary = isExperienceship
+        ? `Batch ${grp.name} has ${completedTasks}/${filteredTasks.length} tasks completed (${progress}%). Batch attendance is ${attendanceRate}% across ${totalAtt} recorded sessions.`
+        : `Cohort ${grp.name} is operating at ${progress}% progress velocity in ${stageInfo.currentStageShort}. Team attendance is ${attendanceRate}% with ${completedTasks}/${filteredTasks.length || 1} deliverables completed. Next target: ${stageInfo.nextStageShort}.`;
 
       return {
         group: grp,
@@ -926,7 +928,7 @@ export default function WeeklyProgressPage() {
                         className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        Inspect Audit & Stages
+                        {isExperienceship ? 'Inspect Batch' : 'Inspect Audit & Stages'}
                       </button>
                     </div>
                   </div>
@@ -1188,6 +1190,7 @@ export default function WeeklyProgressPage() {
               </div>
 
               {/* Stage Stepper Pipeline */}
+              {!isExperienceship && (
               <div className="p-3 bg-white/5 border border-white/10 rounded-lg flex items-center justify-between text-xs flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] uppercase font-bold text-slate-400">Active Stage:</span>
@@ -1204,6 +1207,7 @@ export default function WeeklyProgressPage() {
                   </span>
                 </div>
               </div>
+              )}
             </div>
 
             {/* Modal Internal Navigation */}
@@ -1224,7 +1228,7 @@ export default function WeeklyProgressPage() {
                   modalActiveTab === 'stages' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                Stage-by-Stage History (4 Phases)
+                {isExperienceship ? 'Task History' : 'Stage-by-Stage History (4 Phases)'}
               </button>
               <button
                 type="button"
@@ -1279,8 +1283,34 @@ export default function WeeklyProgressPage() {
               </div>
             )}
 
-            {/* TAB: STAGE-BY-STAGE HISTORY (4 PHASES) */}
+            {/* TAB: STAGE-BY-STAGE HISTORY (4 PHASES) / TASK HISTORY */}
             {modalActiveTab === 'stages' && (
+              isExperienceship ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-500">
+                    All tasks assigned to this batch or its members:
+                  </p>
+                  {inspectedRecord.allTasks.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-400 border border-slate-200 rounded-xl">
+                      No tasks recorded for this batch yet.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                      {inspectedRecord.allTasks.map(t => (
+                        <div key={t.id} className="p-3 bg-white flex items-center justify-between gap-3 text-xs">
+                          <div>
+                            <p className="font-bold text-slate-900">{t.title}</p>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Assignee: {t.assigned_student?.full_name || 'Entire Batch'} • Due: {formatDateIndian(t.due_date)}
+                            </p>
+                          </div>
+                          <StatusBadge status={t.status} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
               <div className="space-y-3">
                 <p className="text-xs text-slate-500">
                   Comprehensive audit verification across all 4 software engineering lifecycle stages:
@@ -1366,6 +1396,7 @@ export default function WeeklyProgressPage() {
                   </p>
                 </div>
               </div>
+              )
             )}
 
             {/* TAB: STUDENTS ATTENDANCE & DELIVERABLES */}
@@ -1398,7 +1429,11 @@ export default function WeeklyProgressPage() {
                           <tr key={s.id} className="hover:bg-slate-50">
                             <td className="p-2.5 font-bold text-slate-900">{s.full_name}</td>
                             <td className="p-2.5 font-mono text-slate-500">{s.student_reg_no}</td>
-                            <td className="p-2.5 font-medium">{s.assigned_role || 'Member'}</td>
+                            <td className="p-2.5 font-medium">
+                              {isExperienceship && s.assigned_role?.toLowerCase().includes('leader')
+                                ? 'Batch Member'
+                                : (s.assigned_role || 'Member')}
+                            </td>
                             <td className="p-2.5 font-bold text-emerald-700">
                               {sPres} / {sTotal} classes ({sRate}%)
                             </td>
