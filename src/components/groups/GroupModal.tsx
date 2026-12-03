@@ -13,7 +13,8 @@ interface GroupModalProps {
 }
 
 export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
-  const { colleges, courses, staffMembers, students, groups, allStudents, allGroups, currentUser, createGroup, updateGroup, addCollege, addCourse } = useApp();
+  const { colleges, courses, staffMembers, students, groups, allStudents, allGroups, currentUser, createGroup, updateGroup, addCollege, addCourse, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   const [formData, setFormData] = useState({
     group_code: '',
@@ -109,12 +110,14 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
       const exists = prev.includes(studentId);
       const updated = exists ? prev.filter(id => id !== studentId) : [...prev, studentId];
 
-      // If removed student was the leader, reset leader
-      if (exists && formData.group_leader_id === studentId) {
-        setFormData(f => ({ ...f, group_leader_id: updated[0] || '' }));
-      } else if (!exists && updated.length === 1 && !formData.group_leader_id) {
-        // Auto assign first selected as default leader
-        setFormData(f => ({ ...f, group_leader_id: studentId }));
+      // If removed student was the leader, reset leader (College Project only)
+      if (!isExperienceship) {
+        if (exists && formData.group_leader_id === studentId) {
+          setFormData(f => ({ ...f, group_leader_id: updated[0] || '' }));
+        } else if (!exists && updated.length === 1 && !formData.group_leader_id) {
+          // Auto assign first selected as default leader
+          setFormData(f => ({ ...f, group_leader_id: studentId }));
+        }
       }
 
       return updated;
@@ -225,8 +228,8 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={groupToEdit ? 'Edit Project Group' : 'Form New Project Group'}
-      subtitle="Select enrolled students and configure group project details"
+      title={groupToEdit ? (isExperienceship ? 'Edit Batch' : 'Edit Project Group') : (isExperienceship ? 'Form New Batch' : 'Form New Project Group')}
+      subtitle={isExperienceship ? 'Select enrolled students from any college or course to form a mixed batch' : 'Select enrolled students and configure group project details'}
       maxWidth="3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -245,7 +248,7 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Group Name *
+              {isExperienceship ? 'Batch Name *' : 'Group Name *'}
             </label>
             <input
               type="text"
@@ -356,37 +359,41 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Appointed Group Leader
-            </label>
-            <select
-              value={formData.group_leader_id}
-              onChange={(e) => setFormData({ ...formData, group_leader_id: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
-            >
-              <option value="">-- Choose From Selected Members --</option>
-              {selectedStudents.map((s) => (
-                <option key={s.id} value={s.id}>{s.full_name} ({s.student_reg_no})</option>
-              ))}
-            </select>
-            {selectedStudents.length === 0 && (
-              <p className="text-[11px] text-amber-600 mt-1">Select students below to appoint a leader</p>
-            )}
-          </div>
+          {!isExperienceship && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Appointed Group Leader
+              </label>
+              <select
+                value={formData.group_leader_id}
+                onChange={(e) => setFormData({ ...formData, group_leader_id: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
+              >
+                <option value="">-- Choose From Selected Members --</option>
+                {selectedStudents.map((s) => (
+                  <option key={s.id} value={s.id}>{s.full_name} ({s.student_reg_no})</option>
+                ))}
+              </select>
+              {selectedStudents.length === 0 && (
+                <p className="text-[11px] text-amber-600 mt-1">Select students below to appoint a leader</p>
+              )}
+            </div>
+          )}
 
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Project Title
-            </label>
-            <input
-              type="text"
-              value={formData.project_title}
-              onChange={(e) => setFormData({ ...formData, project_title: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none"
-              placeholder="e.g. AI-Powered Medical Records & Diagnostic Support Engine"
-            />
-          </div>
+          {!isExperienceship && (
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Project Title
+              </label>
+              <input
+                type="text"
+                value={formData.project_title}
+                onChange={(e) => setFormData({ ...formData, project_title: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none"
+                placeholder="e.g. AI-Powered Medical Records & Diagnostic Support Engine"
+              />
+            </div>
+          )}
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">

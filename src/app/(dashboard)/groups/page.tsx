@@ -30,7 +30,8 @@ import {
 } from 'lucide-react';
 
 export default function GroupsPage() {
-  const { groups, projects, weeklyReports, colleges, deleteGroup, toggleFreezeGroup, isGroupFrozen, currentUser } = useApp();
+  const { groups, projects, weeklyReports, colleges, deleteGroup, toggleFreezeGroup, isGroupFrozen, currentUser, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [groupToEdit, setGroupToEdit] = useState<Group | null>(null);
@@ -61,14 +62,16 @@ export default function GroupsPage() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
-              Total Cohorts: {groups.length} Academic Groups
+              Total {isExperienceship ? 'Batches' : 'Cohorts'}: {groups.length} {isExperienceship ? 'Batches' : 'Academic Groups'}
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            Academic Project Groups
+            {isExperienceship ? 'Experienceship Batches' : 'Academic Project Groups'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Academic project cohorts, student leader assignments, staff coordinators, and deliverables.
+            {isExperienceship
+              ? 'Mixed-college & course batches, staff coordinators, schedules, and member rosters.'
+              : 'Academic project cohorts, student leader assignments, staff coordinators, and deliverables.'}
           </p>
         </div>
 
@@ -87,7 +90,7 @@ export default function GroupsPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
-              Form Group
+              {isExperienceship ? 'Form Batch' : 'Form Group'}
             </button>
           )}
         </div>
@@ -96,7 +99,9 @@ export default function GroupsPage() {
       {/* Groups Grid */}
       {groups.length === 0 ? (
         <div className="bg-white p-12 text-center rounded-2xl border border-slate-200 text-slate-400 text-xs">
-          No project groups created yet. Click &ldquo;Form Group&rdquo; above to create the first cohort.
+          {isExperienceship
+            ? 'No batches created yet. Click “Form Batch” above to create your first batch.'
+            : 'No project groups created yet. Click “Form Group” above to create the first cohort.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
