@@ -459,6 +459,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPayments(loadFromStorage(getPortalKey('payments', nextMode), isExp ? [] : initialPayments));
   };
 
+  // Keep syncService portalMode in sync on mount and on every switch
+  useEffect(() => {
+    setSyncPortalMode(portalMode);
+  }, [portalMode]);
+
   // Sync state changes to storage (depend only on data, not portalMode, to avoid writing old portal data to new portal key)
   useEffect(() => { saveToStorage(getPortalKey('colleges', portalModeRef.current), colleges); }, [colleges]);
   useEffect(() => { saveToStorage(getPortalKey('courses', portalModeRef.current), courses); }, [courses]);
