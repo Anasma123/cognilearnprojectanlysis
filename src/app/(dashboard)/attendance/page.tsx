@@ -145,9 +145,10 @@ export default function AttendancePage() {
     });
   }, [students, selectedCollege, selectedGroup, studentSearch]);
 
-  // Filtered Detailed Records
+  // Filtered Detailed Records (deduplicated per student per date, excluding orphan records)
   const filteredRecords = useMemo(() => {
-    return attendance.filter(r => {
+    const matched = attendance.filter(r => {
+      if (!r || !r.student) return false;
       const matchDate = !selectedDate || r.date === selectedDate;
       const matchCollege =
         selectedCollege === 'ALL' ||
@@ -163,6 +164,24 @@ export default function AttendancePage() {
 
       return matchDate && matchCollege && matchGroup && matchStatus && matchSearch;
     });
+
+    // Deduplicate by student_id + date, keeping the most recently updated record
+    const uniqueMap = new Map<string, typeof matched[number]>();
+    for (const rec of matched) {
+      const key = `${rec.student_id}_${rec.date}`;
+      const existing = uniqueMap.get(key);
+      if (!existing) {
+        uniqueMap.set(key, rec);
+      } else {
+        const recTime = new Date(rec.updated_at || rec.created_at || 0).getTime();
+        const existingTime = new Date(existing.updated_at || existing.created_at || 0).getTime();
+        if (recTime > existingTime) {
+          uniqueMap.set(key, rec);
+        }
+      }
+    }
+
+    return Array.from(uniqueMap.values());
   }, [attendance, selectedDate, selectedCollege, selectedGroup, selectedStatus, studentSearch, groups]);
 
   // Monthly statistics based on filtered students in the selected month
