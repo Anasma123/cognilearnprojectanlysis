@@ -902,7 +902,11 @@ export default function WeeklyProgressPage() {
                     className="p-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
                   >
                     <span className="text-[11px] text-slate-500">
-                      Leader: <strong className="text-slate-800">{d.group.leader?.full_name || 'Assigned Lead'}</strong>
+                      {!isExperienceship && (
+                        <>
+                          Leader: <strong className="text-slate-800">{d.group.leader?.full_name || 'Assigned Lead'}</strong>
+                        </>
+                      )}
                     </span>
 
                     <div className="flex items-center gap-2">
@@ -1166,7 +1170,7 @@ export default function WeeklyProgressPage() {
                     {inspectedRecord.group.name}
                   </span>
                   <h4 className="text-base font-black text-white mt-1">
-                    {inspectedRecord.project?.title || 'Academic Capstone Project'}
+                    {isExperienceship ? 'Experienceship Batch' : (inspectedRecord.project?.title || 'Academic Capstone Project')}
                   </h4>
                   <p className="text-xs text-slate-300">
                     Category: <strong className="text-white">{inspectedRecord.project?.category || 'Full-Stack Software System'}</strong> &middot; Mentor: {inspectedRecord.group.mentor?.full_name || 'Assigned Mentor'}
