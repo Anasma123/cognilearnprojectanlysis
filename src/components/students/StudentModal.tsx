@@ -13,7 +13,8 @@ interface StudentModalProps {
 }
 
 export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalProps) {
-  const { colleges, courses, groups, students, addStudent, updateStudent, addCollege, addCourse, currentUser, isStudentFrozen, isGroupFrozen } = useApp();
+  const { colleges, courses, groups, students, addStudent, updateStudent, addCollege, addCourse, currentUser, isStudentFrozen, isGroupFrozen, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   const isEditingFrozenStudent = Boolean(
     studentToEdit && (
@@ -344,7 +345,7 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Assigned Project Group {currentUser.role === 'staff' && <span className="text-rose-500">*</span>}
+              {isExperienceship ? 'Assigned Batch' : 'Assigned Project Group'} {currentUser.role === 'staff' && <span className="text-rose-500">*</span>}
             </label>
             <select
               value={formData.group_id}
@@ -352,7 +353,11 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
               onChange={(e) => setFormData({ ...formData, group_id: e.target.value })}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
             >
-              <option value="">{currentUser.role === 'staff' ? '-- Select Your Assigned Group --' : '-- No Group (Can cluster later) --'}</option>
+              <option value="">
+                {currentUser.role === 'staff'
+                  ? (isExperienceship ? '-- Select Your Assigned Batch --' : '-- Select Your Assigned Group --')
+                  : (isExperienceship ? '-- No Batch (Can assign later) --' : '-- No Group (Can cluster later) --')}
+              </option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
@@ -364,7 +369,7 @@ export function StudentModal({ isOpen, onClose, studentToEdit }: StudentModalPro
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Assigned Project Role *
+              {isExperienceship ? 'Assigned Batch Role *' : 'Assigned Project Role *'}
             </label>
             <input
               type="text"
