@@ -494,7 +494,7 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-slate-900 text-sm">{member.full_name}</span>
-                            {isLeader && (
+                            {!isExperienceship && isLeader && (
                               <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">
                                 Leader
                               </span>
