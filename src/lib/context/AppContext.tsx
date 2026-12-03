@@ -702,7 +702,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Fast 4-second background polling to keep all laptops, devices, and tabs 100% in sync
     const pollInterval = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      if (Date.now() - lastLocalEditTime.current < 3000) return; // Brief debounce during active local typing
+      if (Date.now() - lastLocalEditTime.current < 8000) return; // Debounce during active local edits so cloudUpsert finishes first
 
       const reqMode = portalModeRef.current;
       const cloud = await fetchCloudData(reqMode);
