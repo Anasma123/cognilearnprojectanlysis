@@ -62,8 +62,11 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
     markAttendanceBatch,
     recordPayment,
     isGroupFrozen,
-    currentUser
+    currentUser,
+    portalMode
   } = useApp();
+
+  const isExperienceship = portalMode === 'experienceship';
 
   const isFrozen = Boolean(group.is_frozen || isGroupFrozen(group.id));
 
@@ -316,7 +319,7 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
       isOpen={isOpen}
       onClose={onClose}
       title={group.name}
-      subtitle={`360° Group Command Hub • ${group.college?.name || 'General'} • In-Charge: ${group.coordinator_name || group.mentor?.full_name || 'Staff'}`}
+      subtitle={`360° ${isExperienceship ? 'Batch' : 'Group'} Command Hub • ${group.college?.name || 'General'} • In-Charge: ${group.coordinator_name || group.mentor?.full_name || 'Staff'}`}
       maxWidth="5xl"
     >
       <div className="space-y-5">
@@ -464,7 +467,9 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
               </div>
 
               <div className="text-xs text-slate-600 font-semibold bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100">
-                Team Leader: {group.leader?.full_name || 'Appointed'}
+                {!isExperienceship && (
+                  <>Team Leader: {group.leader?.full_name || 'Appointed'}</>
+                )}
               </div>
             </div>
 
@@ -511,7 +516,7 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
                           </span>
                         </div>
 
-                        {!isLeader && (currentUser.role === 'admin' || currentUser.role === 'staff') && (
+                        {!isExperienceship && !isLeader && (currentUser.role === 'admin' || currentUser.role === 'staff') && (
                           <button
                             onClick={() => updateGroup(group.id, { group_leader_id: member.id })}
                             className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded border border-slate-200 transition-colors"

@@ -169,10 +169,12 @@ export default function GroupsPage() {
                     <span className="text-slate-400">Staff In-Charge:</span>
                     <span className="font-semibold text-blue-700">{group.coordinator_name || group.mentor?.full_name || 'Staff'}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Group Leader:</span>
-                    <span className="font-semibold text-slate-800">{group.leader?.full_name || 'Appointed'}</span>
-                  </div>
+                  {!isExperienceship && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Group Leader:</span>
+                      <span className="font-semibold text-slate-800">{group.leader?.full_name || 'Appointed'}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Members Count:</span>
                     <span className="font-semibold text-slate-800">{group.members?.length || 0} Students</span>
@@ -338,7 +340,9 @@ export default function GroupsPage() {
         <Modal
           isOpen={true}
           onClose={() => setGroupToFreeze(null)}
-          title={groupToFreeze.action === 'freeze' ? 'Freeze Group & Capstone Assets' : 'Unfreeze Group & Academic Assets'}
+          title={groupToFreeze.action === 'freeze'
+            ? (isExperienceship ? 'Freeze Batch & Assets' : 'Freeze Group & Capstone Assets')
+            : (isExperienceship ? 'Unfreeze Batch & Assets' : 'Unfreeze Group & Academic Assets')}
           subtitle={`Target Cohort: ${groupToFreeze.group.name}`}
           maxWidth="md"
         >
@@ -408,12 +412,12 @@ export default function GroupsPage() {
                 {groupToFreeze.action === 'freeze' ? (
                   <>
                     <Snowflake className="w-3.5 h-3.5" />
-                    Confirm Freeze Group
+                    {isExperienceship ? 'Confirm Freeze Batch' : 'Confirm Freeze Group'}
                   </>
                 ) : (
                   <>
                     <Unlock className="w-3.5 h-3.5" />
-                    Confirm Unfreeze Group
+                    {isExperienceship ? 'Confirm Unfreeze Batch' : 'Confirm Unfreeze Group'}
                   </>
                 )}
               </button>

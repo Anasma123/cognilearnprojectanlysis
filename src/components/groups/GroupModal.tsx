@@ -421,10 +421,12 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
             <div>
               <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Select Group Members ({selectedStudentIds.length} Selected)
+                {isExperienceship ? 'Select Batch Members' : 'Select Group Members'} ({selectedStudentIds.length} Selected)
               </label>
               <p className="text-[11px] text-slate-500">
-                Students can only belong to one group. Students already assigned to other groups are locked.
+                {isExperienceship
+                  ? 'Students can only belong to one batch. Students already assigned to other batches are locked.'
+                  : 'Students can only belong to one group. Students already assigned to other groups are locked.'}
               </p>
             </div>
 
