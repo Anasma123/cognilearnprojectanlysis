@@ -5,6 +5,7 @@ import { useApp } from '@/lib/context/AppContext';
 import { ProjectDocument, DocumentCategory } from '@/lib/types';
 import { formatDateIndian, formatFileSize } from '@/lib/utils/formatters';
 import { getFileFromIdb } from '@/lib/utils/fileStorage';
+import { supabase } from '@/lib/supabase/client';
 import { Modal } from '@/components/ui/Modal';
 import {
   FileText,
@@ -227,11 +228,21 @@ export default function DocumentsPage() {
                       if (resolvedUrl.startsWith('idb://')) {
                         const idbKey = resolvedUrl.replace('idb://', '');
                         const stored = await getFileFromIdb(idbKey);
-                        if (!stored) {
-                          alert('File data not found in local storage.');
-                          return;
+                        if (stored) {
+                          resolvedUrl = stored;
+                        } else if (supabase) {
+                          const { data: row } = await supabase.from('project_documents').select('file_url').eq('id', doc.id).single();
+                          if (row?.file_url) resolvedUrl = row.file_url;
                         }
-                        resolvedUrl = stored;
+                      } else if (resolvedUrl.startsWith('cloud://')) {
+                        if (supabase) {
+                          const { data: row } = await supabase.from('project_documents').select('file_url').eq('id', doc.id).single();
+                          if (row?.file_url) resolvedUrl = row.file_url;
+                        }
+                      }
+                      if (!resolvedUrl || resolvedUrl.startsWith('idb://') || resolvedUrl.startsWith('cloud://')) {
+                        alert('File data not found.');
+                        return;
                       }
                       if (resolvedUrl.startsWith('data:')) {
                         try {

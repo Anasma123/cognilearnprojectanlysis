@@ -95,6 +95,11 @@ export async function GET() {
       safeSelect('project_documents')
     ]);
 
+    const lightDocuments = (documents || []).map((doc: any) => ({
+      ...doc,
+      file_url: doc.file_url && String(doc.file_url).startsWith('data:') ? `cloud://${doc.id}` : doc.file_url
+    }));
+
     return NextResponse.json(
       {
         configured: true,
@@ -112,7 +117,7 @@ export async function GET() {
           payments,
           staffMembers: profiles,
           mentors,
-          documents
+          documents: lightDocuments
         }
       },
       {
