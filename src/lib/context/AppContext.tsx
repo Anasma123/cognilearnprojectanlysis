@@ -55,7 +55,8 @@ import {
   cloudDeleteStudentCascade,
   cloudInsertMany,
   generateUUID,
-  CloudDatabaseSnapshot
+  CloudDatabaseSnapshot,
+  setSyncPortalMode
 } from '../supabase/syncService';
 import { calculateComputedProgress } from '../utils/formatters';
 import { saveFileToIdb, deleteFileFromIdb } from '../utils/fileStorage';
@@ -583,7 +584,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   const applyCloudSnapshot = (cloud: CloudDatabaseSnapshot) => {
-    if (portalModeRef.current !== 'college_project') return;
     // Sanitize orphaned group_id on students if their group does not exist in groups
     const activeGroupIds = new Set((cloud.groups || groups || []).map(g => g.id));
     let sanitizedStudents = cloud.students;
@@ -638,7 +638,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const forceCloudSync = async () => {
     setIsSyncing(true);
     try {
-      const cloud = await fetchCloudData();
+      const cloud = await fetchCloudData(portalModeRef.current);
       if (cloud && cloud.isCloudLoaded) {
         setIsCloudConnected(true);
         applyCloudSnapshot(cloud);
@@ -704,7 +704,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (Date.now() - lastLocalEditTime.current < 3000) return; // Brief debounce during active local typing
 
-      const cloud = await fetchCloudData();
+      const cloud = await fetchCloudData(portalModeRef.current);
       if (!cloud || !isMounted) return;
 
       setIsCloudConnected(true);

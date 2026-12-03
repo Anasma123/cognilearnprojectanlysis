@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 const FALLBACK_URL = 'https://ptsitpiqzcxspkbrcxwi.supabase.co';
@@ -36,7 +36,7 @@ function getSupabaseServerClient() {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const client: any = getSupabaseServerClient();
   if (!client) {
     return NextResponse.json(
@@ -51,9 +51,21 @@ export async function GET() {
   }
 
   try {
-    const safeSelect = async (table: string, orderCol = 'created_at') => {
+    const portalMode = request.nextUrl.searchParams.get('portalMode') === 'experienceship'
+      ? 'experienceship'
+      : 'college_project';
+
+    const safeSelect = async (table: string, orderCol = 'created_at', filterByPortal = true) => {
       try {
-        const { data, error } = await client.from(table).select('*').order(orderCol, { ascending: true });
+        let query = client.from(table).select('*');
+        if (filterByPortal) {
+          if (portalMode === 'experienceship') {
+            query = query.eq('portal_mode', 'experienceship');
+          } else {
+            query = query.or('portal_mode.eq.college_project,portal_mode.is.null');
+          }
+        }
+        const { data, error } = await query.order(orderCol, { ascending: true });
         if (error) {
           console.warn(`Safe select notice on ${table}:`, error.message);
           return [];
@@ -90,8 +102,8 @@ export async function GET() {
       safeSelect('weekly_reports'),
       safeSelect('attendance'),
       safeSelect('student_payments'),
-      safeSelect('profiles'),
-      safeSelect('mentors'),
+      safeSelect('profiles', 'created_at', false),
+      safeSelect('mentors', 'created_at', false),
       safeSelect('project_documents')
     ]);
 

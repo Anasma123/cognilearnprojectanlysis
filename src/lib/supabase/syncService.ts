@@ -33,6 +33,12 @@ export interface CloudDatabaseSnapshot {
   isCloudLoaded: boolean;
 }
 
+let activePortalMode: 'college_project' | 'experienceship' = 'college_project';
+
+export function setSyncPortalMode(mode: 'college_project' | 'experienceship') {
+  activePortalMode = mode;
+}
+
 // RFC4122 v4 UUID Validator & Generator
 export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -164,13 +170,16 @@ export function cleanRecord<T extends Record<string, any>>(
       clean[k] = v;
     }
   }
+  if (table !== 'profiles' && table !== 'mentors') {
+    clean.portal_mode = record.portal_mode || activePortalMode;
+  }
   return clean;
 }
 
-export async function fetchCloudData(): Promise<CloudDatabaseSnapshot | null> {
+export async function fetchCloudData(portalMode: 'college_project' | 'experienceship' = activePortalMode): Promise<CloudDatabaseSnapshot | null> {
   // 1. Server API route (/api/sync) bypasses client network/CORS/RLS using Service Role
   try {
-    const res = await fetch('/api/sync', {
+    const res = await fetch(`/api/sync?portalMode=${encodeURIComponent(portalMode)}&t=${Date.now()}`, {
       cache: 'no-store',
       headers: { 'pragma': 'no-cache', 'cache-control': 'no-cache' }
     });
