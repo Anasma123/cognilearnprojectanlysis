@@ -13,13 +13,15 @@ interface TaskModalProps {
 }
 
 export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
-  const { projects, groups, students, createTask, updateTask, deleteTask, isGroupFrozen, isStudentFrozen } = useApp();
+  const { projects, groups, students, createTask, updateTask, deleteTask, isGroupFrozen, isStudentFrozen, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   const isTaskFrozen = Boolean(
     taskToEdit && (taskToEdit.is_frozen || isGroupFrozen(taskToEdit.group_id) || isStudentFrozen(taskToEdit.assigned_student_id))
   );
 
-  const [targetMode, setTargetMode] = useState<'single' | 'all_groups'>('single');
+  const [targetMode, setTargetMode] = useState<'single' | 'selected_groups' | 'all_groups'>('single');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
 
   const [formData, setFormData] = useState({
     title: '',
@@ -93,6 +95,35 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
         ...formData,
         assigned_student_id: formData.assigned_student_id || undefined
       });
+      onClose();
+      return;
+    }
+
+    // Bulk Assignment to Selected Batches/Groups
+    if (targetMode === 'selected_groups') {
+      const activeSelected = groups.filter(g => selectedGroupIds.includes(g.id) && !isGroupFrozen(g.id));
+      if (activeSelected.length === 0) {
+        alert('Please select at least one active (non-frozen) batch.');
+        return;
+      }
+
+      const tasksToCreate = activeSelected.map(g => {
+        const prj = projects.find(p => p.group_id === g.id);
+        return {
+          title: formData.title,
+          description: formData.description,
+          group_id: g.id,
+          project_id: prj?.id || projects[0]?.id || '',
+          assigned_student_id: undefined,
+          assigned_date: formData.assigned_date,
+          due_date: formData.due_date,
+          priority: formData.priority,
+          status: formData.status,
+          completion_notes: formData.completion_notes
+        };
+      });
+
+      createTask(tasksToCreate);
       onClose();
       return;
     }
@@ -187,8 +218,22 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
               }`}
             >
               <User className="w-3.5 h-3.5" />
-              Single Group Task
+              {isExperienceship ? 'Single Batch / Student' : 'Single Group Task'}
             </button>
+            {isExperienceship && (
+              <button
+                type="button"
+                onClick={() => setTargetMode('selected_groups')}
+                className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                  targetMode === 'selected_groups'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                Selected Batches ({selectedGroupIds.length})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setTargetMode('all_groups')}
@@ -199,8 +244,47 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              Assign to All Groups ({groups.length} Groups)
+              {isExperienceship ? `All Batches (${groups.length})` : `Assign to All Groups (${groups.length} Groups)`}
             </button>
+          </div>
+        )}
+
+        {/* Selected Batches Multi-Check */}
+        {targetMode === 'selected_groups' && !taskToEdit && (
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+            <p className="text-xs font-bold text-slate-800">Select Batches to Assign Task:</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
+              {groups.map(g => {
+                const frozen = isGroupFrozen(g.id);
+                const checked = selectedGroupIds.includes(g.id);
+                return (
+                  <label
+                    key={g.id}
+                    className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer ${
+                      frozen
+                        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                        : checked
+                        ? 'bg-blue-50 border-blue-300 text-blue-900 font-semibold'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={frozen}
+                      checked={checked}
+                      onChange={() => {
+                        setSelectedGroupIds(prev =>
+                          prev.includes(g.id) ? prev.filter(id => id !== g.id) : [...prev, g.id]
+                        );
+                      }}
+                      className="rounded border-slate-300 text-blue-600"
+                    />
+                    <span className="truncate">{g.name}</span>
+                    {frozen && <span className="text-[10px] text-cyan-700 ml-auto">❄️</span>}
+                  </label>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -442,9 +526,11 @@ export function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
                 ? 'Task Frozen (Locked)'
                 : taskToEdit
                 ? 'Save Changes'
+                : targetMode === 'selected_groups'
+                ? `Assign to ${selectedGroupIds.length} Selected Batch(es)`
                 : targetMode === 'all_groups'
-                ? `Create Task for All Active Groups`
-                : 'Create Group Task'}
+                ? (isExperienceship ? 'Assign to All Active Batches' : 'Create Task for All Active Groups')
+                : (isExperienceship ? 'Assign Task' : 'Create Group Task')}
             </button>
           </div>
         </div>

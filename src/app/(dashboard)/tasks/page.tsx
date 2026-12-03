@@ -36,9 +36,11 @@ const KANBAN_COLUMNS: { id: TaskStatus; label: string; color: string }[] = [
 ];
 
 export default function TasksPage() {
-  const { tasks, projects, groups, students, updateTask, deleteTask, isGroupFrozen, isStudentFrozen, currentUser } = useApp();
+  const { tasks, projects, groups, students, updateTask, deleteTask, isGroupFrozen, isStudentFrozen, currentUser, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const effectiveViewMode = isExperienceship ? 'list' : viewMode;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('ALL');
   const [selectedProject, setSelectedProject] = useState('ALL');
@@ -170,7 +172,7 @@ export default function TasksPage() {
               onChange={(e) => setSelectedGroup(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none"
             >
-              <option value="ALL">All Groups</option>
+              <option value="ALL">{isExperienceship ? 'All Batches' : 'All Groups'}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
@@ -220,7 +222,7 @@ export default function TasksPage() {
       </div>
 
       {/* KANBAN BOARD VIEW */}
-      {viewMode === 'kanban' ? (
+      {effectiveViewMode === 'kanban' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 overflow-x-auto pb-4">
           {KANBAN_COLUMNS.map((column) => {
             const columnTasks = filteredTasks.filter(t => t.status === column.id);
