@@ -61,14 +61,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       roles: ['admin', 'staff', 'mentor', 'student'],
       permKey: 'manage_groups'
     },
-    {
+    ...(portalMode === 'experienceship' ? [] : [{
       title: 'Projects',
       href: '/projects',
       icon: FolderKanban,
       badge: stats.totalProjects ?? projects.length,
       roles: ['admin', 'staff', 'mentor', 'student'],
       permKey: 'manage_projects'
-    },
+    }]),
     {
       title: 'Payments',
       href: '/payments',

@@ -394,17 +394,19 @@ export function GroupCommandHubModal({ isOpen, onClose, group }: GroupCommandHub
             Members ({groupMembers.length})
           </button>
 
-          <button
-            onClick={() => setActiveTab('project')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'project'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <FolderKanban className="w-3.5 h-3.5" />
-            Project Blueprint
-          </button>
+          {!isExperienceship && (
+            <button
+              onClick={() => setActiveTab('project')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'project'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              Project Blueprint
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('tasks')}
