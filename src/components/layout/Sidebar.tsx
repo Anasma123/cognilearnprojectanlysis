@@ -20,7 +20,8 @@ import {
   Settings,
   ShieldCheck,
   LogOut,
-  X
+  X,
+  BarChart3
 } from 'lucide-react';
 import { useApp } from '@/lib/context/AppContext';
 import { RoleBadge } from '../common/RoleBadge';
@@ -61,7 +62,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       roles: ['admin', 'staff', 'mentor', 'student'],
       permKey: 'manage_groups'
     },
-    ...(portalMode === 'experienceship' ? [] : [{
+    ...(portalMode === 'experienceship' ? [{
+      title: 'Batch Progress',
+      href: '/batch-progress',
+      icon: BarChart3,
+      badge: null,
+      roles: ['admin', 'staff', 'mentor', 'student']
+    }] : [{
       title: 'Projects',
       href: '/projects',
       icon: FolderKanban,
