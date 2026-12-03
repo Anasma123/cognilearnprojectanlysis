@@ -732,9 +732,11 @@ export default function WeeklyProgressPage() {
                         <h3 className="text-base font-bold text-slate-900 group-hover/card:text-blue-600 transition-colors">
                           {d.group.name}
                         </h3>
-                        <p className="text-xs text-slate-500 font-medium">
-                          {d.project?.title || 'Academic Capstone Project'}
-                        </p>
+                        {!isExperienceship && (
+                          <p className="text-xs text-slate-500 font-medium">
+                            {d.project?.title || 'Academic Capstone Project'}
+                          </p>
+                        )}
                       </div>
 
                       <div className="text-right shrink-0">
