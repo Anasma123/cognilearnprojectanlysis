@@ -383,17 +383,18 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {/* Attendance Stats Cards - 4 Focused Cards (Present, Absent, Leave, Rate) */}
+      {/* Attendance Stats Cards - 4 Focused Cards (Present, Absent, Leave, Rate) - Date-based / Record Logs view only */}
+      {viewMode !== 'monthly' && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs">
           <span className="text-[11px] font-semibold text-slate-500 uppercase">
-            {viewMode === 'monthly' ? `${monthDisplayTitle} Rate` : 'Attendance Rate'}
+            Attendance Rate
           </span>
           <p className="text-2xl font-black text-slate-900 mt-1">
-            {viewMode === 'monthly' ? monthlyStats.rate : attendancePercent}%
+            {attendancePercent}%
           </p>
           <span className="text-[10px] text-slate-400">
-            {viewMode === 'monthly' ? `${monthlyStats.total} total sessions logged` : `${totalCount} records matched`}
+            {totalCount} records matched
           </span>
         </div>
 
@@ -405,7 +406,7 @@ export default function AttendancePage() {
             </span>
           </div>
           <p className="text-2xl font-black text-emerald-600 mt-1">
-            {viewMode === 'monthly' ? monthlyStats.present : presentCount}
+            {presentCount}
           </p>
           <span className="text-[10px] text-slate-400">Attended sessions</span>
         </div>
@@ -418,7 +419,7 @@ export default function AttendancePage() {
             </span>
           </div>
           <p className="text-2xl font-black text-rose-600 mt-1">
-            {viewMode === 'monthly' ? monthlyStats.absent : absentCount}
+            {absentCount}
           </p>
           <span className="text-[10px] text-slate-400">Unexcused absence</span>
         </div>
@@ -431,11 +432,12 @@ export default function AttendancePage() {
             </span>
           </div>
           <p className="text-2xl font-black text-blue-600 mt-1">
-            {viewMode === 'monthly' ? monthlyStats.leave : leaveCount}
+            {leaveCount}
           </p>
           <span className="text-[10px] text-slate-400">Authorized leave</span>
         </div>
       </div>
+      )}
 
       {/* Primary Month Navigator & Filters Bar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
