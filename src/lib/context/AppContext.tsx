@@ -459,18 +459,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPayments(loadFromStorage(getPortalKey('payments', nextMode), isExp ? [] : initialPayments));
   };
 
-  // Sync state changes to storage (isolated per portalMode)
-  useEffect(() => { saveToStorage(getPortalKey('colleges', portalMode), colleges); }, [colleges, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('courses', portalMode), courses); }, [courses, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('students', portalMode), students); }, [students, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('groups', portalMode), groups); }, [groups, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('documents', portalMode), documents); }, [documents, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('projects', portalMode), projects); }, [projects, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('milestones', portalMode), milestones); }, [milestones, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('tasks', portalMode), tasks); }, [tasks, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('weekly', portalMode), weeklyReports); }, [weeklyReports, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('attendance', portalMode), attendance); }, [attendance, portalMode]);
-  useEffect(() => { saveToStorage(getPortalKey('payments', portalMode), payments); }, [payments, portalMode]);
+  // Sync state changes to storage (depend only on data, not portalMode, to avoid writing old portal data to new portal key)
+  useEffect(() => { saveToStorage(getPortalKey('colleges', portalModeRef.current), colleges); }, [colleges]);
+  useEffect(() => { saveToStorage(getPortalKey('courses', portalModeRef.current), courses); }, [courses]);
+  useEffect(() => { saveToStorage(getPortalKey('students', portalModeRef.current), students); }, [students]);
+  useEffect(() => { saveToStorage(getPortalKey('groups', portalModeRef.current), groups); }, [groups]);
+  useEffect(() => { saveToStorage(getPortalKey('documents', portalModeRef.current), documents); }, [documents]);
+  useEffect(() => { saveToStorage(getPortalKey('projects', portalModeRef.current), projects); }, [projects]);
+  useEffect(() => { saveToStorage(getPortalKey('milestones', portalModeRef.current), milestones); }, [milestones]);
+  useEffect(() => { saveToStorage(getPortalKey('tasks', portalModeRef.current), tasks); }, [tasks]);
+  useEffect(() => { saveToStorage(getPortalKey('weekly', portalModeRef.current), weeklyReports); }, [weeklyReports]);
+  useEffect(() => { saveToStorage(getPortalKey('attendance', portalModeRef.current), attendance); }, [attendance]);
+  useEffect(() => { saveToStorage(getPortalKey('payments', portalModeRef.current), payments); }, [payments]);
   useEffect(() => { saveToStorage('cognilearn_staff', staffMembers); }, [staffMembers]);
 
   // Automatic cleanup of stale receipts on unpaid accounts or Marjan's reset
@@ -704,8 +704,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (Date.now() - lastLocalEditTime.current < 3000) return; // Brief debounce during active local typing
 
-      const cloud = await fetchCloudData(portalModeRef.current);
-      if (!cloud || !isMounted) return;
+      const reqMode = portalModeRef.current;
+      const cloud = await fetchCloudData(reqMode);
+      if (!cloud || !isMounted || portalModeRef.current !== reqMode) return;
 
       setIsCloudConnected(true);
       applyCloudSnapshot(cloud);
