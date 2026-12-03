@@ -18,7 +18,7 @@ interface TopNavProps {
 
 export function TopNav({ onToggleSidebar }: TopNavProps) {
   const router = useRouter();
-  const { currentUser, logout, isCloudConnected, isSyncing, forceCloudSync } = useApp();
+  const { currentUser, logout, isCloudConnected, isSyncing, forceCloudSync, portalMode, setPortalMode } = useApp();
 
   const [showChangePassModal, setShowChangePassModal] = useState(false);
 
@@ -52,6 +52,32 @@ export function TopNav({ onToggleSidebar }: TopNavProps) {
         {/* Desktop Left Spacer */}
         <div className="hidden lg:block text-xs font-medium text-slate-400">
           Cognilearn Academic Management Platform
+        </div>
+
+        {/* Center: Portal Mode Toggle (College Project vs Experienceship) */}
+        <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 shadow-2xs mx-auto">
+          <button
+            type="button"
+            onClick={() => setPortalMode('college_project')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              portalMode === 'college_project'
+                ? 'bg-white text-blue-700 shadow-xs ring-1 ring-slate-200/70'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            College Project
+          </button>
+          <button
+            type="button"
+            onClick={() => setPortalMode('experienceship')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              portalMode === 'experienceship'
+                ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-slate-200/70'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Experienceship
+          </button>
         </div>
 
         {/* Right Actions: Cloud Live Status, Authenticated Role Badge, Notifications, Password, Logout */}

@@ -60,7 +60,11 @@ import {
 import { calculateComputedProgress } from '../utils/formatters';
 import { saveFileToIdb, deleteFileFromIdb } from '../utils/fileStorage';
 
+export type PortalMode = 'college_project' | 'experienceship';
+
 interface AppContextType {
+  portalMode: PortalMode;
+  setPortalMode: (mode: PortalMode) => void;
   currentUser: UserProfile;
   isAuthenticated: boolean;
   login: (username: string, pass: string) => Promise<boolean> | boolean;
@@ -386,36 +390,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Data states
-  const [colleges, setColleges] = useState<College[]>(() => loadFromStorage('cognilearn_colleges', initialColleges));
-  const [courses, setCourses] = useState<Course[]>(() => loadFromStorage('cognilearn_courses', initialCourses));
+  // Portal Mode: 'college_project' (default) vs 'experienceship' (completely isolated data, shared login)
+  const [portalMode, setPortalModeState] = useState<PortalMode>(() => loadFromStorage('cognilearn_portal_mode', 'college_project'));
+  const portalModeRef = useRef<PortalMode>(portalMode);
+  portalModeRef.current = portalMode;
+
+  const getPortalKey = (base: string, mode: PortalMode = portalMode) =>
+    mode === 'experienceship' ? `experienceship_${base}` : `cognilearn_${base}`;
+
+  const [colleges, setColleges] = useState<College[]>(() =>
+    loadFromStorage(getPortalKey('colleges', portalMode), portalMode === 'experienceship' ? [] : initialColleges)
+  );
+  const [courses, setCourses] = useState<Course[]>(() =>
+    loadFromStorage(getPortalKey('courses', portalMode), portalMode === 'experienceship' ? [] : initialCourses)
+  );
   const [mentors] = useState<Mentor[]>(initialMentors);
-  const [students, setStudents] = useState<Student[]>(() => loadFromStorage('cognilearn_students', initialStudents));
-  const [groups, setGroups] = useState<Group[]>(() => loadFromStorage('cognilearn_groups', initialGroups));
-  const [projects, setProjects] = useState<Project[]>(() => loadFromStorage('cognilearn_projects', initialProjects));
+  const [students, setStudents] = useState<Student[]>(() =>
+    loadFromStorage(getPortalKey('students', portalMode), portalMode === 'experienceship' ? [] : initialStudents)
+  );
+  const [groups, setGroups] = useState<Group[]>(() =>
+    loadFromStorage(getPortalKey('groups', portalMode), portalMode === 'experienceship' ? [] : initialGroups)
+  );
+  const [projects, setProjects] = useState<Project[]>(() =>
+    loadFromStorage(getPortalKey('projects', portalMode), portalMode === 'experienceship' ? [] : initialProjects)
+  );
   const [milestones, setMilestones] = useState<ProjectMilestone[]>([]);
-  const [tasks, setTasks] = useState<Task[]>(() => loadFromStorage('cognilearn_tasks', initialTasks));
-  const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>(() => loadFromStorage('cognilearn_weekly', initialWeeklyReports));
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => loadFromStorage('cognilearn_attendance', initialAttendance));
-  const [evaluations, setEvaluations] = useState<Evaluation[]>(initialEvaluations);
-  const [documents, setDocuments] = useState<ProjectDocument[]>(() => loadFromStorage('cognilearn_documents', initialDocuments));
-  const [notifications, setNotifications] = useState<AppNotification[]>(initialNotifications);
-  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(initialActivityLogs);
-  const [payments, setPayments] = useState<StudentPayment[]>(() => loadFromStorage('cognilearn_payments', initialPayments));
+  const [tasks, setTasks] = useState<Task[]>(() =>
+    loadFromStorage(getPortalKey('tasks', portalMode), portalMode === 'experienceship' ? [] : initialTasks)
+  );
+  const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>(() =>
+    loadFromStorage(getPortalKey('weekly', portalMode), portalMode === 'experienceship' ? [] : initialWeeklyReports)
+  );
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>(() =>
+    loadFromStorage(getPortalKey('attendance', portalMode), portalMode === 'experienceship' ? [] : initialAttendance)
+  );
+  const [evaluations, setEvaluations] = useState<Evaluation[]>(portalMode === 'experienceship' ? [] : initialEvaluations);
+  const [documents, setDocuments] = useState<ProjectDocument[]>(() =>
+    loadFromStorage(getPortalKey('documents', portalMode), portalMode === 'experienceship' ? [] : initialDocuments)
+  );
+  const [notifications, setNotifications] = useState<AppNotification[]>(portalMode === 'experienceship' ? [] : initialNotifications);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(portalMode === 'experienceship' ? [] : initialActivityLogs);
+  const [payments, setPayments] = useState<StudentPayment[]>(() =>
+    loadFromStorage(getPortalKey('payments', portalMode), portalMode === 'experienceship' ? [] : initialPayments)
+  );
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>(() => loadFromStorage('cognilearn_staff', initialStaff));
 
-  // Sync state changes to storage
-  useEffect(() => { saveToStorage('cognilearn_colleges', colleges); }, [colleges]);
-  useEffect(() => { saveToStorage('cognilearn_courses', courses); }, [courses]);
-  useEffect(() => { saveToStorage('cognilearn_students', students); }, [students]);
-  useEffect(() => { saveToStorage('cognilearn_groups', groups); }, [groups]);
-  useEffect(() => { saveToStorage('cognilearn_documents', documents); }, [documents]);
-  useEffect(() => { saveToStorage('cognilearn_projects', projects); }, [projects]);
-  useEffect(() => { saveToStorage('cognilearn_milestones', milestones); }, [milestones]);
-  useEffect(() => { saveToStorage('cognilearn_tasks', tasks); }, [tasks]);
-  useEffect(() => { saveToStorage('cognilearn_weekly', weeklyReports); }, [weeklyReports]);
-  useEffect(() => { saveToStorage('cognilearn_attendance', attendance); }, [attendance]);
-  useEffect(() => { saveToStorage('cognilearn_payments', payments); }, [payments]);
+  const setPortalMode = (nextMode: PortalMode) => {
+    if (nextMode === portalMode) return;
+    saveToStorage('cognilearn_portal_mode', nextMode);
+    portalModeRef.current = nextMode;
+    setPortalModeState(nextMode);
+
+    const isExp = nextMode === 'experienceship';
+    setColleges(loadFromStorage(getPortalKey('colleges', nextMode), isExp ? [] : initialColleges));
+    setCourses(loadFromStorage(getPortalKey('courses', nextMode), isExp ? [] : initialCourses));
+    setStudents(loadFromStorage(getPortalKey('students', nextMode), isExp ? [] : initialStudents));
+    setGroups(loadFromStorage(getPortalKey('groups', nextMode), isExp ? [] : initialGroups));
+    setProjects(loadFromStorage(getPortalKey('projects', nextMode), isExp ? [] : initialProjects));
+    setMilestones([]);
+    setTasks(loadFromStorage(getPortalKey('tasks', nextMode), isExp ? [] : initialTasks));
+    setWeeklyReports(loadFromStorage(getPortalKey('weekly', nextMode), isExp ? [] : initialWeeklyReports));
+    setAttendance(loadFromStorage(getPortalKey('attendance', nextMode), isExp ? [] : initialAttendance));
+    setEvaluations(isExp ? [] : initialEvaluations);
+    setDocuments(loadFromStorage(getPortalKey('documents', nextMode), isExp ? [] : initialDocuments));
+    setNotifications(isExp ? [] : initialNotifications);
+    setActivityLogs(isExp ? [] : initialActivityLogs);
+    setPayments(loadFromStorage(getPortalKey('payments', nextMode), isExp ? [] : initialPayments));
+  };
+
+  // Sync state changes to storage (isolated per portalMode)
+  useEffect(() => { saveToStorage(getPortalKey('colleges', portalMode), colleges); }, [colleges, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('courses', portalMode), courses); }, [courses, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('students', portalMode), students); }, [students, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('groups', portalMode), groups); }, [groups, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('documents', portalMode), documents); }, [documents, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('projects', portalMode), projects); }, [projects, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('milestones', portalMode), milestones); }, [milestones, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('tasks', portalMode), tasks); }, [tasks, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('weekly', portalMode), weeklyReports); }, [weeklyReports, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('attendance', portalMode), attendance); }, [attendance, portalMode]);
+  useEffect(() => { saveToStorage(getPortalKey('payments', portalMode), payments); }, [payments, portalMode]);
   useEffect(() => { saveToStorage('cognilearn_staff', staffMembers); }, [staffMembers]);
 
   // Automatic cleanup of stale receipts on unpaid accounts or Marjan's reset
@@ -529,6 +583,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   const applyCloudSnapshot = (cloud: CloudDatabaseSnapshot) => {
+    if (portalModeRef.current !== 'college_project') return;
     // Sanitize orphaned group_id on students if their group does not exist in groups
     const activeGroupIds = new Set((cloud.groups || groups || []).map(g => g.id));
     let sanitizedStudents = cloud.students;
@@ -2400,7 +2455,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         changePassword,
         isCloudConnected,
         isSyncing,
-        forceCloudSync
+        forceCloudSync,
+        portalMode,
+        setPortalMode
       }}
     >
       {children}
