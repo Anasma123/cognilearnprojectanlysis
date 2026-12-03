@@ -2244,7 +2244,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       created_at: new Date().toISOString()
     };
     setDocuments(prev => [newDoc, ...prev]);
-    cloudUpsert('project_documents', newDoc, ['uploader']);
+    cloudUpsert('project_documents', { ...newDoc, file_url: data.file_url }, ['uploader']);
     logActivity('DOCUMENT_UPLOADED', 'document', `Uploaded document: ${data.title}`, newDoc.id);
   };
 
