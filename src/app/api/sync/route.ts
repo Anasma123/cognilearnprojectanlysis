@@ -77,7 +77,8 @@ export async function GET() {
       attendance,
       payments,
       profiles,
-      mentors
+      mentors,
+      documents
     ] = await Promise.all([
       safeSelect('colleges'),
       safeSelect('courses'),
@@ -90,7 +91,8 @@ export async function GET() {
       safeSelect('attendance'),
       safeSelect('student_payments'),
       safeSelect('profiles'),
-      safeSelect('mentors')
+      safeSelect('mentors'),
+      safeSelect('project_documents')
     ]);
 
     return NextResponse.json(
@@ -109,7 +111,8 @@ export async function GET() {
           attendance,
           payments,
           staffMembers: profiles,
-          mentors
+          mentors,
+          documents
         }
       },
       {

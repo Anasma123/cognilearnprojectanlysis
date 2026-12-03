@@ -29,6 +29,7 @@ export interface CloudDatabaseSnapshot {
   payments: StudentPayment[];
   staffMembers: StaffMember[];
   mentors: Mentor[];
+  documents?: any[];
   isCloudLoaded: boolean;
 }
 
@@ -123,6 +124,10 @@ export const TABLE_COLUMNS: Record<string, Set<string>> = {
   mentors: new Set([
     'id', 'profile_id', 'full_name', 'email', 'phone', 'specialization', 'designation',
     'department', 'is_active', 'created_at', 'updated_at'
+  ]),
+  project_documents: new Set([
+    'id', 'project_id', 'group_id', 'college_id', 'title', 'category', 'file_url',
+    'file_name', 'file_type', 'file_size', 'uploaded_by', 'created_at'
   ])
 };
 
@@ -202,6 +207,7 @@ export async function fetchCloudData(): Promise<CloudDatabaseSnapshot | null> {
           payments: d.payments || [],
           staffMembers,
           mentors: d.mentors || [],
+          documents: d.documents || [],
           isCloudLoaded: true
         };
       }

@@ -549,6 +549,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (cloud.weeklyReports && hasChanged(weeklyReports, cloud.weeklyReports)) setWeeklyReports(cloud.weeklyReports);
     if (cloud.attendance && hasChanged(attendance, cloud.attendance)) setAttendance(cloud.attendance);
     if (cloud.payments && hasChanged(payments, cloud.payments)) setPayments(cloud.payments);
+    if (cloud.documents && cloud.documents.length > 0 && hasChanged(documents, cloud.documents)) setDocuments(cloud.documents);
     if (cloud.staffMembers && cloud.staffMembers.length > 0) {
       setStaffMembers(cloud.staffMembers);
       // Synchronize passwords from cloud profiles
@@ -2179,12 +2180,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       created_at: new Date().toISOString()
     };
     setDocuments(prev => [newDoc, ...prev]);
+    cloudUpsert('project_documents', newDoc, ['uploader']);
     logActivity('DOCUMENT_UPLOADED', 'document', `Uploaded document: ${data.title}`, newDoc.id);
   };
 
   const deleteDocument = (id: string) => {
     lastLocalEditTime.current = Date.now();
+    markDeleted(id);
     setDocuments(prev => prev.filter(d => d.id !== id));
+    cloudDelete('project_documents', id);
     logActivity('DOCUMENT_DELETED', 'document', `Deleted document record`, id);
   };
 

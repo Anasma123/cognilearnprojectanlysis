@@ -57,18 +57,27 @@ export default function DocumentsPage() {
   };
 
   const processSelectedFile = (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      alert('File size exceeds 5 MB limit. Please select a smaller file.');
+      return;
+    }
+
     setSelectedFile(file);
-    const objectUrl = URL.createObjectURL(file);
     const inferredTitle = uploadForm.title || file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
 
-    setUploadForm(prev => ({
-      ...prev,
-      title: inferredTitle,
-      file_name: file.name,
-      file_size: file.size,
-      file_type: file.type || 'application/pdf',
-      file_url: objectUrl
-    }));
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      setUploadForm(prev => ({
+        ...prev,
+        title: prev.title || inferredTitle,
+        file_name: file.name,
+        file_size: file.size,
+        file_type: file.type || 'application/pdf',
+        file_url: dataUrl
+      }));
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleUploadSubmit = (e: React.FormEvent) => {
