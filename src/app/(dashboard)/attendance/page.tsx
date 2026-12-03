@@ -29,7 +29,8 @@ import {
 } from 'lucide-react';
 
 export default function AttendancePage() {
-  const { attendance, students, groups, colleges, updateAttendance, deleteAttendance, markAttendanceBatch, isGroupFrozen, isStudentFrozen, currentUser } = useApp();
+  const { attendance, students, groups, colleges, updateAttendance, deleteAttendance, markAttendanceBatch, isGroupFrozen, isStudentFrozen, currentUser, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   const getYesterdayStr = () => {
     const d = new Date();
@@ -280,7 +281,9 @@ export default function AttendancePage() {
             Student Attendance Portal
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            MES College student presence register, monthly matrix overview, and compliance records.
+            {isExperienceship
+              ? 'Student presence register, monthly matrix overview, and compliance records.'
+              : 'MES College student presence register, monthly matrix overview, and compliance records.'}
           </p>
         </div>
 
@@ -544,14 +547,14 @@ export default function AttendancePage() {
 
           <div>
             <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-              Filter by Project Group
+              {isExperienceship ? 'Filter by Batch' : 'Filter by Project Group'}
             </label>
             <select
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700"
             >
-              <option value="ALL">All Project Groups</option>
+              <option value="ALL">{isExperienceship ? 'All Batches' : 'All Project Groups'}</option>
               {groups
                 .filter(g => selectedCollege === 'ALL' || g.college_id === selectedCollege)
                 .map((g) => (
