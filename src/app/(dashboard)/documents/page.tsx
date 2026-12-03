@@ -215,15 +215,38 @@ export default function DocumentsPage() {
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <a
-                    href={doc.file_url}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!doc.file_url || doc.file_url === '#') {
+                        alert('No file attached to this document.');
+                        return;
+                      }
+                      if (doc.file_url.startsWith('data:')) {
+                        try {
+                          const [header, base64] = doc.file_url.split(',');
+                          const mimeMatch = header.match(/data:(.*?);/);
+                          const mime = mimeMatch ? mimeMatch[1] : (doc.file_type || 'application/octet-stream');
+                          const binary = atob(base64);
+                          const bytes = new Uint8Array(binary.length);
+                          for (let i = 0; i < binary.length; i++) {
+                            bytes[i] = binary.charCodeAt(i);
+                          }
+                          const blob = new Blob([bytes], { type: mime });
+                          const blobUrl = URL.createObjectURL(blob);
+                          window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                        } catch {
+                          alert('Unable to preview this file.');
+                        }
+                      } else {
+                        window.open(doc.file_url, '_blank', 'noopener,noreferrer');
+                      }
+                    }}
                     className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     View File
-                  </a>
+                  </button>
 
                   {(currentUser.role === 'admin' || currentUser.role === 'staff') && (
                     <button
