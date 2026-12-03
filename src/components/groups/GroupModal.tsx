@@ -39,6 +39,8 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'available' | 'all' | 'selected'>('available');
+  const [memberCollegeFilter, setMemberCollegeFilter] = useState<string>('ALL');
+  const [memberCourseFilter, setMemberCourseFilter] = useState<string>('ALL');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,6 +86,8 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
       setSelectedStudentIds([]);
     }
     setStudentSearch('');
+    setMemberCollegeFilter('ALL');
+    setMemberCourseFilter('ALL');
   }, [groupToEdit, isOpen]);
 
   // Check if a student already belongs to another group (excluding current editing group)
@@ -208,6 +212,9 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
         s.student_reg_no.toLowerCase().includes(studentSearch.toLowerCase());
       if (!matchesSearch) return false;
 
+      if (memberCollegeFilter !== 'ALL' && s.college_id !== memberCollegeFilter) return false;
+      if (memberCourseFilter !== 'ALL' && s.course_id !== memberCourseFilter) return false;
+
       const enrolledOther = getStudentEnrolledGroup(s.id);
       if (filterMode === 'available') {
         return !enrolledOther;
@@ -217,7 +224,7 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
       }
       return true;
     });
-  }, [students, allStudents, studentSearch, filterMode, selectedStudentIds, groups, allGroups, groupToEdit]);
+  }, [students, allStudents, studentSearch, filterMode, memberCollegeFilter, memberCourseFilter, selectedStudentIds, groups, allGroups, groupToEdit]);
 
   const selectedStudents = useMemo(() => {
     const list = allStudents || students || [];
@@ -433,8 +440,9 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
             </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5 mb-2.5">
+          {/* Filter Pills & College/Course Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setFilterMode('available')}
@@ -468,6 +476,33 @@ export function GroupModal({ isOpen, onClose, groupToEdit }: GroupModalProps) {
             >
               All Students ({students.length})
             </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <select
+                value={memberCollegeFilter}
+                onChange={(e) => setMemberCollegeFilter(e.target.value)}
+                className="px-2 py-1 border border-slate-200 rounded-md text-[11px] font-medium bg-white text-slate-700 outline-none focus:border-blue-500"
+                title="Filter by College"
+              >
+                <option value="ALL">All Colleges</option>
+                {(colleges || []).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+
+              <select
+                value={memberCourseFilter}
+                onChange={(e) => setMemberCourseFilter(e.target.value)}
+                className="px-2 py-1 border border-slate-200 rounded-md text-[11px] font-medium bg-white text-slate-700 outline-none focus:border-blue-500"
+                title="Filter by Course / Department"
+              >
+                <option value="ALL">All Courses</option>
+                {(courses || []).map((crs) => (
+                  <option key={crs.id} value={crs.id}>{crs.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50">
