@@ -8,7 +8,8 @@ import { StatusBadge } from '../common/StatusBadge';
 import { Clock, Calendar, CheckCircle, AlertCircle, ArrowUpRight } from 'lucide-react';
 
 export function ActivityAndDeadlines() {
-  const { activityLogs, tasks, weeklyReports } = useApp();
+  const { activityLogs, tasks, weeklyReports, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   // Upcoming deadlines sorted
   const upcomingTasks = [...tasks]
@@ -57,7 +58,9 @@ export function ActivityAndDeadlines() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Upcoming Deadlines</h3>
-            <p className="text-xs text-slate-500">Approaching project targets & tasks</p>
+            <p className="text-xs text-slate-500">
+              {isExperienceship ? 'Approaching task deadlines' : 'Approaching project targets & tasks'}
+            </p>
           </div>
           <Link href="/tasks" className="text-xs text-blue-600 hover:underline font-semibold">
             All Tasks

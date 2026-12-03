@@ -18,7 +18,8 @@ import { useApp } from '@/lib/context/AppContext';
 import { calculateComputedProgress } from '@/lib/utils/formatters';
 
 export function AnalyticsCharts() {
-  const { projects, groups, milestones, tasks, attendance } = useApp();
+  const { projects, groups, milestones, tasks, attendance, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   // 1. Group-wise progress comparison data
   const progressData = useMemo(() => {
@@ -133,8 +134,14 @@ export function AnalyticsCharts() {
       <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Group Progress Comparison (%)</h3>
-            <p className="text-xs text-slate-500">Calculated objectively from verified lifecycle phases & priority-weighted tasks</p>
+            <h3 className="text-sm font-bold text-slate-900">
+              {isExperienceship ? 'Batch Progress Comparison (%)' : 'Group Progress Comparison (%)'}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {isExperienceship
+                ? 'Calculated from batch task completion'
+                : 'Calculated objectively from verified lifecycle phases & priority-weighted tasks'}
+            </p>
           </div>
           <span className="px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-semibold">
             Term Avg: {termAvg}%

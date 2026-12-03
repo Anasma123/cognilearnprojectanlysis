@@ -19,7 +19,9 @@ import { useApp } from '@/lib/context/AppContext';
 import { formatCurrencyIndian } from '@/lib/utils/formatters';
 
 export function StatCards() {
-  const { stats, payments } = useApp();
+  const { stats, payments, tasks, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
+  const activeTasksCount = tasks.filter(t => t.status !== 'completed').length;
 
   const totalCollected = payments.reduce((acc, p) => acc + (p.paid_amount || 0), 0);
   const totalAssessed = payments.reduce((acc, p) => acc + (p.total_fee || 0), 0);
@@ -36,7 +38,7 @@ export function StatCards() {
       borderColor: 'border-blue-100'
     },
     {
-      title: 'Active Groups',
+      title: isExperienceship ? 'Active Batches' : 'Active Groups',
       value: stats.totalGroups,
       subtitle: 'Cohort Teams',
       icon: Users,
@@ -45,9 +47,9 @@ export function StatCards() {
       borderColor: 'border-indigo-100'
     },
     {
-      title: 'Active Projects',
-      value: stats.totalActiveProjects,
-      subtitle: `${stats.completedProjects} Completed`,
+      title: isExperienceship ? 'Active Tasks' : 'Active Projects',
+      value: isExperienceship ? activeTasksCount : stats.totalActiveProjects,
+      subtitle: isExperienceship ? `${tasks.filter(t => t.status === 'completed').length} Completed` : `${stats.completedProjects} Completed`,
       icon: FolderKanban,
       color: 'text-purple-600',
       bgColor: 'bg-purple-50',

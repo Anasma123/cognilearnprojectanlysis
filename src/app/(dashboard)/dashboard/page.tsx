@@ -26,7 +26,8 @@ import { formatDateIndian } from '@/lib/utils/formatters';
 import { StatusBadge } from '@/components/common/StatusBadge';
 
 export default function DashboardPage() {
-  const { currentUser, stats, projects, groups, tasks, weeklyReports, attendance } = useApp();
+  const { currentUser, stats, projects, groups, tasks, weeklyReports, attendance, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   // Modals state
   const [showStudentModal, setShowStudentModal] = useState(false);
@@ -58,7 +59,9 @@ export default function DashboardPage() {
             Welcome back, {currentUser.full_name}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Cognilearn Academic Project Tracking & Performance Monitoring System.
+            {isExperienceship
+              ? 'Cognilearn Experienceship Task Tracking & Performance Monitoring System.'
+              : 'Cognilearn Academic Project Tracking & Performance Monitoring System.'}
           </p>
         </div>
 
