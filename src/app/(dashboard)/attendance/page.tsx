@@ -149,7 +149,7 @@ export default function AttendancePage() {
   const filteredRecords = useMemo(() => {
     const matched = attendance.filter(r => {
       if (!r || !r.student) return false;
-      const matchDate = !selectedDate || r.date === selectedDate;
+      const matchDate = selectedDate ? r.date === selectedDate : r.date.startsWith(selectedMonth);
       const matchCollege =
         selectedCollege === 'ALL' ||
         r.student?.college_id === selectedCollege ||
@@ -182,7 +182,7 @@ export default function AttendancePage() {
     }
 
     return Array.from(uniqueMap.values());
-  }, [attendance, selectedDate, selectedCollege, selectedGroup, selectedStatus, studentSearch, groups]);
+  }, [attendance, selectedDate, selectedMonth, selectedCollege, selectedGroup, selectedStatus, studentSearch, groups]);
 
   // Monthly statistics based on filtered students in the selected month
   const monthlyStats = useMemo(() => {
