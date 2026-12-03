@@ -118,7 +118,8 @@ function getLifecycleStageInfo(phases?: ProjectLifecyclePhases, status?: Project
 }
 
 export default function WeeklyProgressPage() {
-  const { groups, students, projects, tasks, attendance, milestones, payments, weeklyReports, activityLogs, currentUser } = useApp();
+  const { groups, students, projects, tasks, attendance, milestones, payments, weeklyReports, activityLogs, currentUser, portalMode } = useApp();
+  const isExperienceship = portalMode === 'experienceship';
 
   // Active View Tab: 'groups' | 'students' | 'audit_stream' | 'archive'
   const [activeTab, setActiveTab] = useState<'groups' | 'students' | 'audit_stream' | 'archive'>('groups');
