@@ -753,6 +753,8 @@ export default function WeeklyProgressPage() {
                       />
                     </div>
 
+                    {!isExperienceship && (
+                    <>
                     {/* Current Stage & Next Upcoming Stage Flow */}
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2">
                       <div className="flex items-center justify-between text-xs flex-wrap gap-1">
@@ -804,6 +806,8 @@ export default function WeeklyProgressPage() {
                         Test {d.project?.lifecycle_phases?.testing ? '✓' : ''}
                       </span>
                     </div>
+                    </>
+                    )}
 
                     {/* Group Aggregated Metrics Bar */}
                     <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50/80 rounded-xl text-center text-xs">
